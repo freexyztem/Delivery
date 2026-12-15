@@ -15,10 +15,7 @@ from .models import (
 
 from .permissions import (
     EsAdministrador,
-    EsStaff,
-    EsRepartidorDelViaje,
-    EsCliente,
-    EsPropietarioDelEnvio,
+    EsAdministradorOSoloLectura,
 )
 
 from .serializers import (
@@ -59,7 +56,49 @@ class TarifaViewSet(viewsets.ModelViewSet):
 
     serializer_class = TarifaSerializer
 
-    permission_classes = [IsAuthenticated]
+    permission_classes = [EsAdministradorOSoloLectura]
+
+
+# ============================================================
+# BASE: VISIBILIDAD POR ROL
+# ============================================================
+
+
+class VistaPorRol(viewsets.ModelViewSet):
+    """
+    Base para los recursos cuyo contenido depende del rol:
+
+    - administrador: todo
+    - staff: lo relacionado con sus viajes
+    - cliente: únicamente lo suyo
+
+    Solo el administrador puede escribir.
+    """
+
+    permission_classes = [EsAdministradorOSoloLectura]
+
+    def get_queryset(self):
+
+        queryset = super().get_queryset()
+        user = self.request.user
+
+        if user.is_superuser:
+            return queryset
+
+        if user.is_staff:
+            return self.filtrar_staff(queryset, user)
+
+        return self.filtrar_cliente(queryset, user)
+
+    def filtrar_staff(self, queryset, user):
+        raise NotImplementedError
+
+    def filtrar_cliente(self, queryset, user):
+        raise NotImplementedError
+
+    @staticmethod
+    def viajes_de(user):
+        return StaffViaje.objects.filter(usuario=user).values("viaje_id")
 
 
 # ============================================================
@@ -67,13 +106,17 @@ class TarifaViewSet(viewsets.ModelViewSet):
 # ============================================================
 
 
-class ViajeViewSet(viewsets.ModelViewSet):
+class ViajeViewSet(VistaPorRol):
 
     queryset = Viaje.objects.all()
 
     serializer_class = ViajeSerializer
 
-    permission_classes = [IsAuthenticated]
+    def filtrar_staff(self, queryset, user):
+        return queryset.filter(id__in=self.viajes_de(user))
+
+    def filtrar_cliente(self, queryset, user):
+        return queryset.filter(envios__producto__cliente=user).distinct()
 
 
 # ============================================================
@@ -81,7 +124,7 @@ class ViajeViewSet(viewsets.ModelViewSet):
 # ============================================================
 
 
-class StaffViewSet(viewsets.ModelViewSet):
+class StaffViewSet(VistaPorRol):
 
     queryset = StaffViaje.objects.select_related(
         "viaje",
@@ -90,7 +133,11 @@ class StaffViewSet(viewsets.ModelViewSet):
 
     serializer_class = StaffSerializer
 
-    permission_classes = [IsAuthenticated]
+    def filtrar_staff(self, queryset, user):
+        return queryset.filter(usuario=user)
+
+    def filtrar_cliente(self, queryset, user):
+        return queryset.none()
 
 
 # ============================================================
@@ -98,7 +145,7 @@ class StaffViewSet(viewsets.ModelViewSet):
 # ============================================================
 
 
-class ProductoViewSet(viewsets.ModelViewSet):
+class ProductoViewSet(VistaPorRol):
 
     queryset = Producto.objects.select_related(
         "cliente",
@@ -106,7 +153,11 @@ class ProductoViewSet(viewsets.ModelViewSet):
 
     serializer_class = ProductoSerializer
 
-    permission_classes = [IsAuthenticated]
+    def filtrar_staff(self, queryset, user):
+        return queryset.filter(envios__viaje_id__in=self.viajes_de(user)).distinct()
+
+    def filtrar_cliente(self, queryset, user):
+        return queryset.filter(cliente=user)
 
 
 # ============================================================
@@ -114,7 +165,7 @@ class ProductoViewSet(viewsets.ModelViewSet):
 # ============================================================
 
 
-class EnvioViewSet(viewsets.ModelViewSet):
+class EnvioViewSet(VistaPorRol):
 
     queryset = Envio.objects.select_related(
         "viaje",
@@ -124,65 +175,11 @@ class EnvioViewSet(viewsets.ModelViewSet):
 
     serializer_class = EnvioSerializer
 
-    def get_permissions(self):
+    def filtrar_staff(self, queryset, user):
+        return queryset.filter(viaje_id__in=self.viajes_de(user))
 
-        # ADMINISTRADOR
-        if self.request.user.is_superuser:
-            return [EsAdministrador()]
-
-        # STAFF
-        if self.request.user.is_staff:
-            return [EsStaff()]
-
-        # CLIENTE
-        return [EsCliente()]
-
-    def get_queryset(self):
-
-        user = self.request.user
-
-        # SUPERUSUARIO
-        if user.is_superuser:
-            return self.queryset
-
-        # CLIENTE
-        if not user.is_staff:
-            return self.queryset.filter(producto__cliente=user)
-
-        # STAFF
-        viajes_staff = StaffViaje.objects.filter(usuario=user).values_list(
-            "viaje_id",
-            flat=True,
-        )
-
-        return self.queryset.filter(viaje_id__in=viajes_staff)
-
-    def perform_create(self, serializer):
-
-        if not self.request.user.is_superuser:
-            from rest_framework.exceptions import PermissionDenied
-
-            raise PermissionDenied("Solo el administrador puede crear envíos.")
-
-        serializer.save()
-
-    def perform_update(self, serializer):
-
-        if not self.request.user.is_superuser:
-            from rest_framework.exceptions import PermissionDenied
-
-            raise PermissionDenied("No tienes permiso para modificar este envío.")
-
-        serializer.save()
-
-    def perform_destroy(self, instance):
-
-        if not self.request.user.is_superuser:
-            from rest_framework.exceptions import PermissionDenied
-
-            raise PermissionDenied("Solo el administrador puede eliminar envíos.")
-
-        instance.delete()
+    def filtrar_cliente(self, queryset, user):
+        return queryset.filter(producto__cliente=user)
 
 
 # ============================================================

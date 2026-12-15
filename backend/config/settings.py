@@ -10,9 +10,11 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/6.1/ref/settings/
 """
 
-import dj_database_url
-
+import os
 from pathlib import Path
+
+import dj_database_url
+from django.core.exceptions import ImproperlyConfigured
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -21,11 +23,16 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = "django-insecure-+3gcwaq045r@u)j34+9wu0g*ps)c4czajl_w@v@ffmai)7ioav"
+# DEBUG solo se activa si se pide expresamente (desarrollo local).
+DEBUG = os.environ.get("DEBUG", "False") == "True"
 
-# SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+# La clave nunca se guarda en el repositorio.
+SECRET_KEY = os.environ.get("SECRET_KEY")
+
+if not SECRET_KEY:
+    if not DEBUG:
+        raise ImproperlyConfigured("Falta la variable de entorno SECRET_KEY.")
+    SECRET_KEY = "clave-solo-para-desarrollo-local-no-usar-en-produccion"
 
 ALLOWED_HOSTS = [
     "localhost",
@@ -89,6 +96,9 @@ DATABASES = {
     "default": dj_database_url.config(
         default="sqlite:///db.sqlite3",
         conn_max_age=600,
+        # Neon suspende la base sin actividad: comprobar la conexión
+        # antes de reutilizarla.
+        conn_health_checks=True,
     )
 }
 

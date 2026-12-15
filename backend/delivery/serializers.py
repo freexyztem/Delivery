@@ -20,6 +20,30 @@ User = get_user_model()
 
 
 # ============================================================
+# CAMPOS RESERVADOS AL ADMINISTRADOR
+# ============================================================
+
+
+class CamposSoloAdminMixin:
+    """
+    Oculta los campos de campos_solo_admin
+    a quien no sea superusuario.
+    """
+
+    campos_solo_admin = ()
+
+    def get_fields(self):
+        fields = super().get_fields()
+        request = self.context.get("request")
+
+        if not (request and request.user.is_superuser):
+            for nombre in self.campos_solo_admin:
+                fields.pop(nombre, None)
+
+        return fields
+
+
+# ============================================================
 # USER
 # ============================================================
 
@@ -80,7 +104,14 @@ class TarifaSerializer(serializers.ModelSerializer):
 # ============================================================
 
 
-class ViajeSerializer(serializers.ModelSerializer):
+class ViajeSerializer(CamposSoloAdminMixin, serializers.ModelSerializer):
+
+    campos_solo_admin = (
+        "peso_total",
+        "ingresos_totales",
+        "gastos_totales",
+        "ganancia",
+    )
 
     peso_total = serializers.DecimalField(
         max_digits=12,
@@ -182,7 +213,9 @@ class ProductoSerializer(serializers.ModelSerializer):
 # ============================================================
 
 
-class EnvioSerializer(serializers.ModelSerializer):
+class EnvioSerializer(CamposSoloAdminMixin, serializers.ModelSerializer):
+
+    campos_solo_admin = ("gastos_empresa",)
 
     cliente = serializers.IntegerField(
         source="producto.cliente_id",
