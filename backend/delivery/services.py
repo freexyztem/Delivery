@@ -22,28 +22,38 @@ def calcular_monto_envio(envio):
     return total
 
 
+def calcular_estado_pago(envio):
+    """
+    PENDIENTE: nada pagado
+    PARCIAL: pagado menos que el total
+    PAGADO: pagado exactamente el total
+    CREDITO: pagado más que el total (saldo a favor del cliente)
+    """
+
+    if envio.monto_pagado <= Decimal("0.00"):
+        return Envio.EstadoPago.PENDIENTE
+
+    if envio.monto_pagado < envio.monto_total:
+        return Envio.EstadoPago.PARCIAL
+
+    if envio.monto_pagado == envio.monto_total:
+        return Envio.EstadoPago.PAGADO
+
+    return Envio.EstadoPago.CREDITO
+
+
 @transaction.atomic
 def recalcular_envio(envio):
+    """
+    Recalcula el total y el estado de pago del envío.
+    Se usa desde la API y desde el panel de administración.
+    """
+
     envio.monto_total = calcular_monto_envio(envio)
+    envio.estado_pago = calcular_estado_pago(envio)
 
-    envio.save(update_fields=["monto_total", "actualizado_en"])
-
-    return envio
-
-
-def actualizar_estado_pago(envio):
-    if envio.monto_pagado <= Decimal("0.00"):
-        envio.estado_pago = Envio.EstadoPago.PENDIENTE
-
-    elif envio.monto_pagado < envio.monto_total:
-        envio.estado_pago = Envio.EstadoPago.PARCIAL
-
-    elif envio.monto_pagado == envio.monto_total:
-        envio.estado_pago = Envio.EstadoPago.PAGADO
-
-    else:
-        raise ValueError("El monto pagado no puede ser mayor que el monto total.")
-
-    envio.save(update_fields=["estado_pago", "actualizado_en"])
+    envio.save(
+        update_fields=["monto_total", "estado_pago", "actualizado_en"]
+    )
 
     return envio

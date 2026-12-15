@@ -3,7 +3,7 @@ from decimal import Decimal
 from unittest.mock import patch
 
 from django.apps import apps
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from rest_framework.test import APITestCase
 
 from .bootstrap import crear_administrador_inicial
@@ -147,3 +147,105 @@ class AdministradorInicialTest(TestCase):
     def test_rechaza_clave_debil(self):
         self.ejecutar("123")
         self.assertFalse(User.objects.filter(username="jefe").exists())
+
+
+ALMACENAMIENTO_SIMPLE = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+}
+
+
+@override_settings(STORAGES=ALMACENAMIENTO_SIMPLE)
+class PanelAdminTest(DatosBase, TestCase):
+    """Crear envíos desde /admin debe comportarse igual que en la API."""
+
+    def datos(self, **cambios):
+        datos = {
+            "viaje": self.viaje_luis.id,
+            "producto": self.zapatos.id,
+            "tarifa": self.tarifa.id,
+            "peso": "4.00",
+            "gastos_empresa": "0",
+            "extra_fee": "2.00",
+            "precio_fijo": "0",
+            "estado_entrega": "PENDIENTE",
+            "monto_pagado": "0",
+        }
+        datos.update(cambios)
+        return datos
+
+    def crear(self, **cambios):
+        self.client.force_login(self.admin)
+        return self.client.post("/admin/delivery/envio/add/", self.datos(**cambios))
+
+    def test_calcula_total_y_estado(self):
+        respuesta = self.crear(monto_pagado="10.00")
+        self.assertEqual(respuesta.status_code, 302)
+        envio = Envio.objects.get(viaje=self.viaje_luis, producto=self.zapatos)
+        self.assertEqual(envio.monto_total, Decimal("42.00"))
+        self.assertEqual(envio.estado_pago, Envio.EstadoPago.PARCIAL)
+
+    def test_rechaza_datos_invalidos(self):
+        for cambios in (
+            {"peso": "-5"},
+            {"peso": "0"},
+            {"extra_fee": "-1"},
+            {"monto_pagado": "-1"},
+            {"precio_fijo": "10"},
+        ):
+            with self.subTest(cambios=cambios):
+                respuesta = self.crear(**cambios)
+                self.assertEqual(respuesta.status_code, 200)
+                self.assertFalse(
+                    Envio.objects.filter(
+                        viaje=self.viaje_luis, producto=self.zapatos
+                    ).exists()
+                )
+
+    def test_editar_actualiza_el_estado(self):
+        self.crear()
+        envio = Envio.objects.get(viaje=self.viaje_luis, producto=self.zapatos)
+        self.client.post(
+            f"/admin/delivery/envio/{envio.id}/change/",
+            self.datos(monto_pagado="42.00"),
+        )
+        envio.refresh_from_db()
+        self.assertEqual(envio.estado_pago, Envio.EstadoPago.PAGADO)
+
+
+class PagosApiTest(DatosBase, APITestCase):
+
+    def actualizar(self, **cambios):
+        self.client.force_authenticate(self.admin)
+        return self.client.patch(f"/api/envios/{self.envio_ana.id}/", cambios)
+
+    def test_estados_de_pago(self):
+        # El total del envío de Ana es 55.00
+        casos = (
+            ("0.00", "PENDIENTE"),
+            ("20.00", "PARCIAL"),
+            ("55.00", "PAGADO"),
+            ("60.00", "CREDITO"),
+        )
+        for pagado, estado in casos:
+            with self.subTest(pagado=pagado):
+                respuesta = self.actualizar(monto_pagado=pagado)
+                self.assertEqual(respuesta.status_code, 200)
+                self.assertEqual(respuesta.data["estado_pago"], estado)
+
+    def test_el_estado_de_pago_no_se_puede_forzar(self):
+        respuesta = self.actualizar(estado_pago="PAGADO")
+        self.assertEqual(respuesta.data["estado_pago"], "PENDIENTE")
+
+    def test_rechaza_datos_invalidos(self):
+        for cambios in ({"peso": "-5"}, {"monto_pagado": "-1"}, {"extra_fee": "-1"}):
+            with self.subTest(cambios=cambios):
+                self.assertEqual(self.actualizar(**cambios).status_code, 400)
+
+    def test_cambiar_la_tarifa_recalcula_el_estado(self):
+        self.actualizar(monto_pagado="55.00")
+        barata = Tarifa.objects.create(nombre="Barata", precio_por_libra="5.00")
+        respuesta = self.actualizar(tarifa=barata.id)
+        # 5 lb x 5 + 5 extra = 30 -> lo pagado (55) excede el total
+        self.assertEqual(respuesta.data["monto_total"], "30.00")
+        self.assertEqual(respuesta.data["estado_pago"], "CREDITO")

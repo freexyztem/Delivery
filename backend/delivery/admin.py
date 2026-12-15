@@ -9,6 +9,7 @@ from .models import (
     Producto,
     Envio,
 )
+from .services import recalcular_envio
 
 # ============================================================
 # USER
@@ -180,7 +181,15 @@ class EnvioAdmin(admin.ModelAdmin):
     readonly_fields = (
         "sku",
         "qr_token",
+        "estado_pago",
         "monto_total",
         "creado_en",
         "actualizado_en",
     )
+
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+
+        # El total y el estado de pago se calculan siempre,
+        # igual que en la API.
+        recalcular_envio(obj)

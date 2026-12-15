@@ -2,6 +2,7 @@ import uuid
 from decimal import Decimal
 
 from django.contrib.auth.models import AbstractUser
+from django.core.exceptions import ValidationError
 from django.db import models
 
 # ============================================================
@@ -388,6 +389,51 @@ class Envio(models.Model):
 
     def __str__(self):
         return f"{self.sku} - {self.producto.nombre}"
+
+    def clean(self):
+        """
+        Reglas de negocio. Las usan el panel de administración
+        y la API, para que ambos rechacen los mismos datos.
+        """
+
+        errores = {}
+
+        if self.peso is not None and self.peso <= Decimal("0.00"):
+            errores["peso"] = "El peso debe ser mayor que cero."
+
+        for campo, nombre in (
+            ("extra_fee", "El extra fee"),
+            ("gastos_empresa", "Los gastos de empresa"),
+            ("monto_pagado", "El monto pagado"),
+        ):
+            valor = getattr(self, campo)
+
+            if valor is not None and valor < Decimal("0.00"):
+                errores[campo] = f"{nombre} no puede ser negativo."
+
+        if self.producto_id:
+            if not self.producto.cliente.is_active:
+                errores["producto"] = "El cliente está inactivo."
+
+            precio_fijo = self.precio_fijo or Decimal("0.00")
+
+            if self.producto.categoria == Producto.Categoria.ELECTRONICO:
+                if precio_fijo <= Decimal("0.00"):
+                    errores["precio_fijo"] = (
+                        "Los productos electrónicos deben tener "
+                        "un precio fijo mayor que cero."
+                    )
+
+            elif precio_fijo != Decimal("0.00"):
+                errores["precio_fijo"] = (
+                    "Los productos regulares no utilizan precio fijo."
+                )
+
+        if self.tarifa_id and not self.tarifa.activa:
+            errores["tarifa"] = "La tarifa seleccionada está inactiva."
+
+        if errores:
+            raise ValidationError(errores)
 
     def save(self, *args, **kwargs):
 

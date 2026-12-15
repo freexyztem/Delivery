@@ -1,6 +1,7 @@
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError as ErrorDjango
 from rest_framework import serializers
 
 from .models import (
@@ -11,10 +12,7 @@ from .models import (
     Envio,
 )
 
-from .services import (
-    recalcular_envio,
-    actualizar_estado_pago,
-)
+from .services import recalcular_envio
 
 User = get_user_model()
 
@@ -250,6 +248,7 @@ class EnvioSerializer(CamposSoloAdminMixin, serializers.ModelSerializer):
             "sku",
             "qr_token",
             "cliente",
+            "estado_pago",
             "monto_total",
             "creado_en",
             "actualizado_en",
@@ -257,74 +256,29 @@ class EnvioSerializer(CamposSoloAdminMixin, serializers.ModelSerializer):
 
     def validate(self, attrs):
 
-        viaje = attrs.get(
+        campos = (
             "viaje",
-            getattr(self.instance, "viaje", None),
-        )
-
-        producto = attrs.get(
             "producto",
-            getattr(self.instance, "producto", None),
-        )
-
-        if not viaje or not producto:
-            return attrs
-
-        # User.is_active reemplaza al antiguo Cliente.activo
-        if not producto.cliente.is_active:
-            raise serializers.ValidationError("El cliente está inactivo.")
-
-        peso = attrs.get(
-            "peso",
-            getattr(self.instance, "peso", None),
-        )
-
-        if peso is not None and peso <= Decimal("0.00"):
-            raise serializers.ValidationError("El peso debe ser mayor que cero.")
-
-        tarifa = attrs.get(
             "tarifa",
-            getattr(self.instance, "tarifa", None),
-        )
-
-        if tarifa and not tarifa.activa:
-            raise serializers.ValidationError("La tarifa seleccionada está inactiva.")
-
-        precio_fijo = attrs.get(
-            "precio_fijo",
-            getattr(
-                self.instance,
-                "precio_fijo",
-                Decimal("0.00"),
-            ),
-        )
-
-        if producto.categoria == Producto.Categoria.ELECTRONICO:
-
-            if precio_fijo <= Decimal("0.00"):
-                raise serializers.ValidationError(
-                    "Los productos electrónicos deben tener "
-                    "un precio fijo mayor que cero."
-                )
-
-        elif producto.categoria == Producto.Categoria.REGULAR:
-
-            if precio_fijo != Decimal("0.00"):
-                raise serializers.ValidationError(
-                    "Los productos regulares no utilizan precio fijo."
-                )
-
-        extra_fee = attrs.get(
+            "peso",
+            "gastos_empresa",
             "extra_fee",
-            getattr(
-                self.instance,
-                "extra_fee",
-                Decimal("0.00"),
-            ),
+            "precio_fijo",
+            "monto_pagado",
         )
 
-        if extra_fee < Decimal("0.00"):
-            raise serializers.ValidationError("El extra fee no puede ser negativo.")
+        if self.instance is not None:
+            datos = {c: getattr(self.instance, c) for c in campos}
+        else:
+            datos = {}
+
+        datos.update({c: attrs[c] for c in campos if c in attrs})
+
+        # Las reglas de negocio viven en Envio.clean()
+        try:
+            Envio(**datos).clean()
+        except ErrorDjango as error:
+            raise serializers.ValidationError(error.message_dict)
 
         return attrs
 
