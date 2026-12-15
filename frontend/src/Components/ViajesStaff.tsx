@@ -1,17 +1,8 @@
-interface ViajesStaffProps {
-  accessToken: string;
-  onRefreshToken?: (
-    accessToken: string
-  ) => void;
-}
-
-export default function ViajesStaff({
-  accessToken,
-}: ViajesStaffProps) {
+export default function ViajesStaff() {
   return (
     <section>
-      <h2>Viajes Staff</h2>
-      <p>AccessToken: {accessToken}</p>
+      <h2>Viajes del personal</h2>
+      <p>Esta pantalla todavía está en construcción.</p>
     </section>
   );
 }

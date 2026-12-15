@@ -84,10 +84,7 @@ function App() {
         ================================================== */}
 
         {login === "admin" && (
-          <ViajesAdmin
-            accessToken={accessToken}
-            onRefreshToken={setAccessToken}
-          />
+          <ViajesAdmin />
         )}
 
 
@@ -96,10 +93,7 @@ function App() {
         ================================================== */}
 
         {login === "staff" && (
-          <ViajesStaff
-            accessToken={accessToken}
-            onRefreshToken={setAccessToken}
-          />
+          <ViajesStaff />
         )}
 
       </main>
