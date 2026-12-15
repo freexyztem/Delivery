@@ -8,6 +8,7 @@ import {
   type Viaje,
   type Producto,
 } from "../Services/api";
+import Cargando from "./Cargando";
 
 
 // ============================================================
@@ -121,9 +122,7 @@ function ViajesClientes({
 
       <section>
 
-        <p>
-          Cargando tus viajes...
-        </p>
+        <Cargando mensaje="Cargando tus viajes..." />
 
       </section>
 

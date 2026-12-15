@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 
 import { API_URL } from "../Services/api";
+import Cargando from "./Cargando";
 
 
 interface LoginProps {
@@ -14,12 +15,34 @@ export default function Login({ onLogin }: LoginProps) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
 
+  const [cargando, setCargando] = useState(false);
+  const [demora, setDemora] = useState(false);
+  const [error, setError] = useState("");
+
+
+  // Si tarda, avisar de que el servidor puede estar despertando.
+  useEffect(() => {
+
+    if (!cargando) {
+      return;
+    }
+
+    const temporizador = setTimeout(() => setDemora(true), 5000);
+
+    return () => clearTimeout(temporizador);
+
+  }, [cargando]);
+
 
   async function handleSubmit(
     e: FormEvent<HTMLFormElement>
   ) {
 
     e.preventDefault();
+
+    setError("");
+    setDemora(false);
+    setCargando(true);
 
 
     try {
@@ -44,9 +67,14 @@ export default function Login({ onLogin }: LoginProps) {
 
       if (!response.ok) {
 
-        throw new Error(
-          "Credenciales incorrectas"
+        setError(
+          response.status === 401
+            ? "Usuario o contraseña incorrectos."
+            : `El servidor respondió con un error (${response.status}). Inténtalo de nuevo.`
         );
+
+        setCargando(false);
+        return;
       }
 
 
@@ -63,6 +91,12 @@ export default function Login({ onLogin }: LoginProps) {
     } catch (error) {
 
       console.error(error);
+
+      setError(
+        "No se pudo conectar con el servidor. Revisa tu conexión e inténtalo de nuevo."
+      );
+
+      setCargando(false);
     }
   }
 
@@ -87,6 +121,7 @@ export default function Login({ onLogin }: LoginProps) {
           <input
             type="text"
             id="username"
+            required
             name="username"
             value={username}
             onChange={(e) =>
@@ -108,6 +143,7 @@ export default function Login({ onLogin }: LoginProps) {
           <input
             type="password"
             id="password"
+            required
             name="password"
             value={password}
             onChange={(e) =>
@@ -120,13 +156,31 @@ export default function Login({ onLogin }: LoginProps) {
 
         <div>
 
-          <button type="submit">
-            Iniciar Sesión
+          <button type="submit" disabled={cargando}>
+            {cargando ? "Cargando..." : "Iniciar Sesión"}
           </button>
 
         </div>
 
       </form>
+
+
+      {cargando && (
+        <Cargando
+          mensaje={
+            demora
+              ? "El servidor está despertando, puede tardar hasta un minuto..."
+              : "Comprobando tus credenciales..."
+          }
+        />
+      )}
+
+
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
 
     </section>
   );
