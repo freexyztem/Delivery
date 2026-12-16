@@ -84,6 +84,12 @@ class PermisosTest(DatosBase, APITestCase):
             with self.subTest(recurso=recurso):
                 self.assertEqual(self.ids(self.admin, recurso), {de_ana, de_luis})
                 self.assertEqual(self.ids(self.staff, recurso), {de_ana})
+                if recurso == "viajes":
+                    # Los clientes ven todos los viajes, aunque no tengan
+                    # productos en ellos.
+                    self.assertEqual(self.ids(self.ana, recurso), {de_ana, de_luis})
+                    self.assertEqual(self.ids(self.luis, recurso), {de_ana, de_luis})
+                    continue
                 self.assertEqual(self.ids(self.ana, recurso), {de_ana})
                 self.assertEqual(self.ids(self.luis, recurso), {de_luis})
 

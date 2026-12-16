@@ -118,7 +118,9 @@ class ViajeViewSet(VistaPorRol):
         return queryset.filter(id__in=self.viajes_de(user))
 
     def filtrar_cliente(self, queryset, user):
-        return queryset.filter(envios__producto__cliente=user).distinct()
+        # El cliente ve todos los viajes; los envíos (con sus datos) sí
+        # se limitan a los suyos en EnvioViewSet.
+        return queryset
 
 
 # ============================================================

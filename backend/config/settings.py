@@ -178,6 +178,14 @@ CSRF_TRUSTED_ORIGINS = [
     "http://127.0.0.1:5173",
     "https://sendu-uauz.onrender.com",
 ]
+# Orígenes adicionales (p. ej. la copia de demostración), separados por comas.
+_origenes_extra = [
+    origen.strip()
+    for origen in os.environ.get("CORS_EXTRA_ORIGINS", "").split(",")
+    if origen.strip()
+]
+CORS_ALLOWED_ORIGINS += _origenes_extra
+CSRF_TRUSTED_ORIGINS += _origenes_extra
 CORS_ALLOW_CREDENTIALS = True
 
 

@@ -214,15 +214,16 @@ function ViajesClientes({
   // VIAJES CON SUS ENVÍOS, DEL MÁS RECIENTE AL MÁS ANTIGUO
   // ==========================================================
 
+  // Se muestran todos los viajes, tengan o no productos del cliente.
   const grupos = viajes
     .map((viaje) => ({
       viaje,
       envios: envios.filter((envio) => envio.viaje === viaje.id),
     }))
-    .filter((grupo) => grupo.envios.length > 0)
     .sort((a, b) => b.viaje.fecha.localeCompare(a.viaje.fecha));
 
 
+  // El viaje actual es siempre el más reciente (el primero de la lista).
   function estaAbierto(viajeId: number, indice: number) {
 
     return abiertos[viajeId] ?? indice === 0;
@@ -248,12 +249,15 @@ function ViajesClientes({
 
       {grupos.map(({ viaje, envios: enviosDelViaje }, indice) => {
 
-        const abierto = estaAbierto(viaje.id, indice);
+        // Solo el viaje actual (el más reciente) va en azul.
+        const activo = indice === 0;
 
-        // Azul mientras algún envío siga en camino.
-        const activo = enviosDelViaje.some(
-          (envio) => envio.estado_entrega !== "ENTREGADO"
-        );
+        const sinProductos = enviosDelViaje.length === 0;
+
+        // Un viaje pasado sin productos queda como una pastilla con su
+        // fecha; el actual siempre se puede abrir para añadir el "+".
+        const abierto =
+          estaAbierto(viaje.id, indice) && (!sinProductos || activo);
 
         const total = enviosDelViaje.reduce(
           (suma, envio) => suma + Number(envio.monto_total),
@@ -284,7 +288,7 @@ function ViajesClientes({
                   {formatearFecha(viaje.fecha)}
                 </span>
 
-                {abierto && (
+                {abierto && !sinProductos && (
                   <span className="viaje-total">
                     $ {dinero(total)}
                   </span>

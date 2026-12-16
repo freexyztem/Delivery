@@ -1,4 +1,6 @@
-export const API_URL = "https://delivery-r9p0.onrender.com/api/";
+// En la copia de demostración se cambia con VITE_API_URL al compilar.
+export const API_URL: string =
+  import.meta.env.VITE_API_URL ?? "https://delivery-r9p0.onrender.com/api/";
 
 
 // ============================================================
