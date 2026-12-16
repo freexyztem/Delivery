@@ -41,6 +41,11 @@ ALLOWED_HOSTS = [
     "delivery-r9p0.onrender.com",
 ]
 
+# Render define el host público de cada servicio (también el de la demo).
+_host_render = os.environ.get("RENDER_EXTERNAL_HOSTNAME")
+if _host_render:
+    ALLOWED_HOSTS.append(_host_render)
+
 
 # Application definition
 
