@@ -8,6 +8,7 @@ from .models import (
     StaffViaje,
     Producto,
     Envio,
+    GastoViaje,
 )
 from .services import recalcular_envio
 
@@ -68,14 +69,24 @@ class TarifaAdmin(admin.ModelAdmin):
 # ============================================================
 
 
+class GastoViajeInline(admin.TabularInline):
+    model = GastoViaje
+    extra = 1
+
+
 @admin.register(Viaje)
 class ViajeAdmin(admin.ModelAdmin):
+
+    inlines = [GastoViajeInline]
 
     list_display = (
         "id",
         "nombre",
         "fecha",
-        "creado_en",
+        "tipo_cambio_lps",
+        "ingresos_totales",
+        "gastos_totales",
+        "ganancia",
     )
 
     list_filter = ("fecha",)
@@ -155,6 +166,9 @@ class EnvioAdmin(admin.ModelAdmin):
         "viaje",
         "producto",
         "peso",
+        "costo_compra",
+        "fee_tarjeta",
+        "fee_cuenta_premium",
         "precio_fijo",
         "extra_fee",
         "monto_total",

@@ -17,7 +17,12 @@ def calcular_monto_envio(envio):
     else:
         raise ValueError("Categoría de producto no válida.")
 
-    total += envio.extra_fee
+    total += (
+        envio.costo_compra
+        + envio.fee_tarjeta
+        + envio.fee_cuenta_premium
+        + envio.extra_fee
+    )
 
     return total
 

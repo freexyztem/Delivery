@@ -1,8 +1,11 @@
 import os
 from decimal import Decimal
+from io import StringIO
 from unittest.mock import patch
 
 from django.apps import apps
+from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.test import TestCase, override_settings
 from rest_framework.test import APITestCase
 
@@ -167,6 +170,9 @@ class PanelAdminTest(DatosBase, TestCase):
             "peso": "4.00",
             "gastos_empresa": "0",
             "extra_fee": "2.00",
+            "costo_compra": "0",
+            "fee_tarjeta": "0",
+            "fee_cuenta_premium": "0",
             "precio_fijo": "0",
             "estado_entrega": "PENDIENTE",
             "monto_pagado": "0",
@@ -188,7 +194,9 @@ class PanelAdminTest(DatosBase, TestCase):
     def test_rechaza_datos_invalidos(self):
         for cambios in (
             {"peso": "-5"},
-            {"peso": "0"},
+            {"costo_compra": "-1"},
+            {"fee_tarjeta": "-1"},
+            {"fee_cuenta_premium": "-1"},
             {"extra_fee": "-1"},
             {"monto_pagado": "-1"},
             {"precio_fijo": "10"},
@@ -290,3 +298,81 @@ class SesionTest(APITestCase):
             with self.subTest(cuerpo=cuerpo):
                 respuesta = self.client.post("/api/token/logout/", cuerpo)
                 self.assertEqual(respuesta.status_code, 204)
+
+
+class HojaDeCalculoTest(APITestCase):
+    """
+    Reproduce la hoja de cálculo original con el comando de ejemplo.
+    Los números esperados salen de esa hoja.
+    """
+
+    @classmethod
+    def setUpTestData(cls):
+        with patch("builtins.print"):
+            call_command("cargar_ejemplo", stdout=StringIO())
+        cls.viaje = Viaje.objects.get(nombre="Viaje de ejemplo")
+
+    def envio_de(self, pedido):
+        return Envio.objects.get(producto__nombre=pedido)
+
+    def test_totales_por_fila(self):
+        esperado = {
+            "Compra de ropa (solo compra)": "32.85",
+            "Compra de calzado": "23.18",
+            "Pedido grande con peso": "332.52",
+            "Pedido para la sobrina": "65.78",
+            "Dos artículos": "63.69",
+            "Un artículo": "49.99",
+            "Tres artículos con peso": "252.64",
+            "Juguetes (solo peso)": "120.00",
+            "Reembolso de fees": "300.00",
+        }
+        for pedido, total in esperado.items():
+            with self.subTest(pedido=pedido):
+                self.assertEqual(self.envio_de(pedido).monto_total, Decimal(total))
+
+    def test_ganancia_por_fila_es_peso_por_tarifa(self):
+        self.assertEqual(
+            self.envio_de("Pedido grande con peso").ganancia, Decimal("120.00")
+        )
+        self.assertEqual(self.envio_de("Compra de calzado").ganancia, Decimal("0.00"))
+        self.assertEqual(self.envio_de("Reembolso de fees").ganancia, Decimal("0.00"))
+
+    def test_totales_del_viaje(self):
+        self.assertEqual(self.viaje.peso_total, Decimal("42.00"))
+        self.assertEqual(self.viaje.ingresos_totales, Decimal("1300.65"))
+        # 420 de peso x tarifa menos 265 de pasaje y propina
+        self.assertEqual(self.viaje.ganancia, Decimal("155.00"))
+
+    def test_estados_de_pago(self):
+        self.assertEqual(
+            self.envio_de("Pedido grande con peso").estado_pago, "PAGADO"
+        )
+        self.assertEqual(self.envio_de("Reembolso de fees").estado_pago, "PENDIENTE")
+
+    def test_lempiras_como_en_la_hoja(self):
+        self.client.force_authenticate(
+            User.objects.create_superuser("jefe", "j@x.com", "Clave-larga-123")
+        )
+        respuesta = self.client.get("/api/envios/")
+        lempiras = {
+            fila["sku"]: fila["monto_total_lps"] for fila in respuesta.json()
+        }
+        grande = self.envio_de("Pedido grande con peso")
+        solo_compra = self.envio_de("Compra de ropa (solo compra)")
+        calzado = self.envio_de("Compra de calzado")
+        self.assertEqual(lempiras[grande.sku], "9011.29")
+        self.assertEqual(lempiras[solo_compra.sku], "890.24")
+        self.assertEqual(lempiras[calzado.sku], "628.18")
+
+    def test_no_se_carga_dos_veces(self):
+        with self.assertRaises(CommandError):
+            call_command("cargar_ejemplo", stdout=StringIO())
+
+    def test_un_cliente_no_ve_ganancias(self):
+        self.client.force_authenticate(User.objects.get(username="demo_ana"))
+        filas = self.client.get("/api/envios/").json()
+        self.assertEqual(len(filas), 4)
+        self.assertNotIn("ganancia", filas[0])
+        self.assertNotIn("gastos_empresa", filas[0])
+        self.assertIn("monto_total_lps", filas[0])

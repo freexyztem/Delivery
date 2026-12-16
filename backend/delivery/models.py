@@ -76,6 +76,13 @@ class Viaje(models.Model):
 
     fecha = models.DateField()
 
+    tipo_cambio_lps = models.DecimalField(
+        "tipo de cambio (Lempiras por dólar)",
+        max_digits=8,
+        decimal_places=4,
+        default=Decimal("27.1000"),
+    )
+
     creado_en = models.DateTimeField(
         auto_now_add=True,
     )
@@ -124,14 +131,22 @@ class Viaje(models.Model):
     @property
     def gastos_totales(self):
         """
-        Gastos de empresa de todos los envíos
-        pertenecientes a este viaje.
+        Todo lo que cuesta el viaje:
+        - costos de cada envío (compra, fees y gastos de empresa)
+        - gastos del propio viaje (pasaje, propina, etc.)
         """
 
-        return sum(
-            (envio.gastos_empresa for envio in self.envios.all()),
+        de_envios = sum(
+            (envio.costos for envio in self.envios.all()),
             Decimal("0.00"),
         )
+
+        del_viaje = sum(
+            (gasto.monto for gasto in self.gastos.all()),
+            Decimal("0.00"),
+        )
+
+        return de_envios + del_viaje
 
     @property
     def ganancia(self):
@@ -140,6 +155,41 @@ class Viaje(models.Model):
         """
 
         return self.ingresos_totales - self.gastos_totales
+
+
+# ============================================================
+# GASTOS DEL VIAJE
+# ============================================================
+
+
+class GastoViaje(models.Model):
+    """
+    Gastos que no pertenecen a un cliente: pasaje, propina, etc.
+    """
+
+    viaje = models.ForeignKey(
+        Viaje,
+        on_delete=models.CASCADE,
+        related_name="gastos",
+    )
+
+    concepto = models.CharField(max_length=150)
+
+    monto = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+    )
+
+    class Meta:
+        verbose_name = "Gasto del viaje"
+        verbose_name_plural = "Gastos del viaje"
+
+    def __str__(self):
+        return f"{self.concepto} - ${self.monto}"
+
+    def clean(self):
+        if self.monto is not None and self.monto < Decimal("0.00"):
+            raise ValidationError({"monto": "El monto no puede ser negativo."})
 
 
 # ============================================================
@@ -209,6 +259,11 @@ class Producto(models.Model):
         User,
         on_delete=models.PROTECT,
         related_name="productos",
+    )
+
+    cantidad_items = models.PositiveIntegerField(
+        "cantidad de artículos",
+        default=1,
     )
 
     descripcion = models.TextField(
@@ -320,6 +375,29 @@ class Envio(models.Model):
         default=Decimal("0.00"),
     )
 
+    # Lo que Sendu pagó al comprar el pedido; se cobra al cliente.
+    costo_compra = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        default=Decimal("0.00"),
+    )
+
+    # Fee por usar la tarjeta de César.
+    fee_tarjeta = models.DecimalField(
+        "fee tarjeta (César)",
+        max_digits=10,
+        decimal_places=2,
+        default=Decimal("0.00"),
+    )
+
+    # Fee por usar la cuenta premium de Francis.
+    fee_cuenta_premium = models.DecimalField(
+        "fee cuenta premium (Francis)",
+        max_digits=10,
+        decimal_places=2,
+        default=Decimal("0.00"),
+    )
+
     # --------------------------------------------------------
     # PRECIO FIJO PARA ELECTRÓNICOS
     # --------------------------------------------------------
@@ -390,6 +468,24 @@ class Envio(models.Model):
     def __str__(self):
         return f"{self.sku} - {self.producto.nombre}"
 
+    @property
+    def costos(self):
+        """
+        Lo que le cuesta a Sendu este envío. Se cobra al cliente,
+        pero no es ganancia.
+        """
+
+        return (
+            self.costo_compra
+            + self.fee_tarjeta
+            + self.fee_cuenta_premium
+            + self.gastos_empresa
+        )
+
+    @property
+    def ganancia(self):
+        return self.monto_total - self.costos
+
     def clean(self):
         """
         Reglas de negocio. Las usan el panel de administración
@@ -398,11 +494,15 @@ class Envio(models.Model):
 
         errores = {}
 
-        if self.peso is not None and self.peso <= Decimal("0.00"):
-            errores["peso"] = "El peso debe ser mayor que cero."
+        # Un envío puede ser solo una compra, sin peso.
+        if self.peso is not None and self.peso < Decimal("0.00"):
+            errores["peso"] = "El peso no puede ser negativo."
 
         for campo, nombre in (
             ("extra_fee", "El extra fee"),
+            ("costo_compra", "El costo de compra"),
+            ("fee_tarjeta", "El fee de tarjeta"),
+            ("fee_cuenta_premium", "El fee de cuenta premium"),
             ("gastos_empresa", "Los gastos de empresa"),
             ("monto_pagado", "El monto pagado"),
         ):

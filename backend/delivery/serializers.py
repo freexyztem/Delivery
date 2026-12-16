@@ -1,4 +1,4 @@
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError as ErrorDjango
@@ -142,6 +142,7 @@ class ViajeSerializer(CamposSoloAdminMixin, serializers.ModelSerializer):
             "id",
             "nombre",
             "fecha",
+            "tipo_cambio_lps",
             "creado_en",
             "peso_total",
             "ingresos_totales",
@@ -195,6 +196,7 @@ class ProductoSerializer(serializers.ModelSerializer):
             "id",
             "nombre",
             "cliente",
+            "cantidad_items",
             "descripcion",
             "categoria",
             "creado_en",
@@ -213,12 +215,24 @@ class ProductoSerializer(serializers.ModelSerializer):
 
 class EnvioSerializer(CamposSoloAdminMixin, serializers.ModelSerializer):
 
-    campos_solo_admin = ("gastos_empresa",)
+    campos_solo_admin = ("gastos_empresa", "ganancia")
 
     cliente = serializers.IntegerField(
         source="producto.cliente_id",
         read_only=True,
     )
+
+    monto_total_lps = serializers.SerializerMethodField()
+
+    ganancia = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        read_only=True,
+    )
+
+    def get_monto_total_lps(self, envio):
+        lempiras = envio.monto_total * envio.viaje.tipo_cambio_lps
+        return str(lempiras.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
     class Meta:
         model = Envio
@@ -234,10 +248,15 @@ class EnvioSerializer(CamposSoloAdminMixin, serializers.ModelSerializer):
             "tarifa",
             "gastos_empresa",
             "extra_fee",
+            "costo_compra",
+            "fee_tarjeta",
+            "fee_cuenta_premium",
             "precio_fijo",
             "estado_entrega",
             "estado_pago",
             "monto_total",
+            "monto_total_lps",
+            "ganancia",
             "monto_pagado",
             "creado_en",
             "actualizado_en",
@@ -263,6 +282,9 @@ class EnvioSerializer(CamposSoloAdminMixin, serializers.ModelSerializer):
             "peso",
             "gastos_empresa",
             "extra_fee",
+            "costo_compra",
+            "fee_tarjeta",
+            "fee_cuenta_premium",
             "precio_fijo",
             "monto_pagado",
         )
