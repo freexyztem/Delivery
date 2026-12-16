@@ -43,29 +43,120 @@ export interface Producto {
 
 
 // ============================================================
+// SESIÓN
+// ============================================================
+//
+// El frontend y el backend están en dominios distintos y los
+// navegadores (sobre todo en iPhone) bloquean las cookies entre
+// sitios. Por eso el refresh token se guarda en el navegador.
+// El servidor lo rota en cada uso y lo revoca al cerrar sesión.
+
+const CLAVE_REFRESH = "sendu_refresh";
+
+export const EVENTO_SESION_EXPIRADA = "sendu-sesion-expirada";
+
+
+export function obtenerRefreshGuardado(): string | null {
+  try {
+    return localStorage.getItem(CLAVE_REFRESH);
+  } catch {
+    return null;
+  }
+}
+
+
+export function guardarRefresh(refresh: string) {
+  try {
+    localStorage.setItem(CLAVE_REFRESH, refresh);
+  } catch {
+    // Sin almacenamiento disponible: la sesión durará solo la visita.
+  }
+}
+
+
+function borrarRefresh() {
+  try {
+    localStorage.removeItem(CLAVE_REFRESH);
+  } catch {
+    // Nada que borrar.
+  }
+}
+
+
+// ============================================================
 // REFRESH ACCESS TOKEN
 // ============================================================
 
 export async function refreshAccessToken(): Promise<string> {
 
+  const refresh = obtenerRefreshGuardado();
+
+  if (!refresh) {
+    throw new Error("No hay sesión guardada");
+  }
+
   const response = await fetch(`${API_URL}token/refresh/`, {
     method: "POST",
-
-    // Permite enviar la cookie HttpOnly
-    credentials: "include",
 
     headers: {
       "Content-Type": "application/json",
     },
+
+    body: JSON.stringify({ refresh }),
   });
 
   if (!response.ok) {
+
+    // Solo una respuesta 401 significa que la sesión terminó.
+    // Un error del servidor no debe cerrar la sesión.
+    if (response.status === 401) {
+      borrarRefresh();
+      window.dispatchEvent(new Event(EVENTO_SESION_EXPIRADA));
+    }
+
     throw new Error("La sesión ha expirado");
   }
 
   const data = await response.json();
 
+  // El servidor entrega un refresh nuevo en cada renovación.
+  if (data.refresh) {
+    guardarRefresh(data.refresh);
+  }
+
   return data.access;
+}
+
+
+// ============================================================
+// CERRAR SESIÓN
+// ============================================================
+
+export async function cerrarSesion(): Promise<void> {
+
+  const refresh = obtenerRefreshGuardado();
+
+  borrarRefresh();
+
+  if (!refresh) {
+    return;
+  }
+
+  try {
+    await fetch(`${API_URL}token/logout/`, {
+      method: "POST",
+
+      headers: {
+        "Content-Type": "application/json",
+      },
+
+      body: JSON.stringify({ refresh }),
+    });
+  } catch (error) {
+    // La sesión local ya se cerró; revocarla en el servidor
+    // es un refuerzo que no debe bloquear al usuario.
+    console.error(error);
+  }
 }
 
 

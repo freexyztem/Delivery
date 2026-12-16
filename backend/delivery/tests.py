@@ -249,3 +249,44 @@ class PagosApiTest(DatosBase, APITestCase):
         # 5 lb x 5 + 5 extra = 30 -> lo pagado (55) excede el total
         self.assertEqual(respuesta.data["monto_total"], "30.00")
         self.assertEqual(respuesta.data["estado_pago"], "CREDITO")
+
+
+class SesionTest(APITestCase):
+
+    @classmethod
+    def setUpTestData(cls):
+        User.objects.create_user("ana", password="Clave-larga-123")
+
+    def iniciar(self):
+        respuesta = self.client.post(
+            "/api/token/", {"username": "ana", "password": "Clave-larga-123"}
+        )
+        self.assertEqual(respuesta.status_code, 200)
+        return respuesta.data
+
+    def test_la_renovacion_rota_el_token(self):
+        antiguo = self.iniciar()["refresh"]
+
+        nuevo = self.client.post("/api/token/refresh/", {"refresh": antiguo})
+        self.assertEqual(nuevo.status_code, 200)
+        self.assertIn("access", nuevo.data)
+        self.assertNotEqual(nuevo.data["refresh"], antiguo)
+
+        # El token anterior ya no sirve.
+        repetido = self.client.post("/api/token/refresh/", {"refresh": antiguo})
+        self.assertEqual(repetido.status_code, 401)
+
+    def test_cerrar_sesion_revoca_el_token(self):
+        refresh = self.iniciar()["refresh"]
+
+        salida = self.client.post("/api/token/logout/", {"refresh": refresh})
+        self.assertEqual(salida.status_code, 204)
+
+        renovar = self.client.post("/api/token/refresh/", {"refresh": refresh})
+        self.assertEqual(renovar.status_code, 401)
+
+    def test_cerrar_sesion_es_tolerante(self):
+        for cuerpo in ({}, {"refresh": "basura"}):
+            with self.subTest(cuerpo=cuerpo):
+                respuesta = self.client.post("/api/token/logout/", cuerpo)
+                self.assertEqual(respuesta.status_code, 204)

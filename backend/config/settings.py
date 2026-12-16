@@ -11,6 +11,7 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 """
 
 import os
+from datetime import timedelta
 from pathlib import Path
 
 import dj_database_url
@@ -52,6 +53,7 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     # REST Framework
     "rest_framework",
+    "rest_framework_simplejwt.token_blacklist",
     # Tu aplicación
     "delivery",
     "corsheaders",
@@ -177,3 +179,32 @@ CSRF_TRUSTED_ORIGINS = [
     "https://sendu-uauz.onrender.com",
 ]
 CORS_ALLOW_CREDENTIALS = True
+
+
+# ============================================================
+# SESIÓN (JWT)
+# ============================================================
+
+SIMPLE_JWT = {
+    # Si se roba un access token, deja de servir pronto.
+    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=15),
+    # La sesión dura hasta 7 días sin tener que volver a iniciar sesión.
+    "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
+    # Cada renovación entrega un refresh nuevo e invalida el anterior.
+    "ROTATE_REFRESH_TOKENS": True,
+    "BLACKLIST_AFTER_ROTATION": True,
+}
+
+
+# ============================================================
+# HTTPS (solo en producción)
+# ============================================================
+
+if not DEBUG:
+    # Render termina el HTTPS y reenvía la petición por HTTP.
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SECURE_SSL_REDIRECT = True
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    # Empieza en 1 hora; se puede subir cuando todo esté probado.
+    SECURE_HSTS_SECONDS = 3600

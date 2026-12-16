@@ -1,7 +1,9 @@
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import viewsets
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework_simplejwt.exceptions import TokenError
+from rest_framework_simplejwt.tokens import RefreshToken
 
 from django.contrib.auth import get_user_model
 
@@ -278,3 +280,30 @@ class UsuarioActualView(APIView):
                 "rol": rol,
             }
         )
+
+
+# ============================================================
+# CERRAR SESIÓN
+# ============================================================
+
+
+class LogoutView(APIView):
+    """
+    Revoca el refresh token para que no pueda usarse de nuevo.
+
+    No exige estar autenticado: quien tiene el refresh token
+    puede cerrar su sesión aunque el access token ya haya caducado.
+    """
+
+    authentication_classes = []
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+
+        try:
+            RefreshToken(request.data.get("refresh")).blacklist()
+        except TokenError:
+            # Ya estaba revocado o caducado: la sesión está cerrada.
+            pass
+
+        return Response(status=204)

@@ -115,3 +115,7 @@ form button:disabled:hover{
   text-align: center;
   font-weight: bold;
 }
+
+.cerrar-sesion{
+  text-align: center;
+}

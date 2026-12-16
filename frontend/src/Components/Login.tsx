@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 
-import { API_URL } from "../Services/api";
+import { API_URL, guardarRefresh } from "../Services/api";
 import Cargando from "./Cargando";
 
 
@@ -81,11 +81,13 @@ export default function Login({ onLogin }: LoginProps) {
       const data = await response.json();
 
 
-      const { access } = data;
+      const { access, refresh } = data;
 
 
-      // Guardamos únicamente el access token
-      // El refresh token NO lo manejamos desde React
+      // El refresh token permite renovar la sesión sin volver
+      // a pedir la contraseña ni perderla al recargar la página.
+      guardarRefresh(refresh);
+
       onLogin(access);
 
     } catch (error) {
