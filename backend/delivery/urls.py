@@ -10,6 +10,7 @@ from .views import (
     StaffViewSet,
     ProductoViewSet,
     EnvioViewSet,
+    MensajeViewSet,
     MeView,
     UsuarioActualView,
 )
@@ -30,6 +31,8 @@ router.register("staff", StaffViewSet, basename="staff")
 router.register("productos", ProductoViewSet, basename="productos")
 
 router.register("envios", EnvioViewSet, basename="envios")
+
+router.register("mensajes", MensajeViewSet, basename="mensajes")
 
 
 urlpatterns = [

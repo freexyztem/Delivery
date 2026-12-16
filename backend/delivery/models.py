@@ -438,6 +438,10 @@ class Envio(models.Model):
     # ESTADOS
     # --------------------------------------------------------
 
+    # Un producto que añade el cliente no se envía hasta que el
+    # administrador lo aprueba.
+    aprobado = models.BooleanField(default=False)
+
     estado_entrega = models.CharField(
         max_length=20,
         choices=EstadoEntrega.choices,
@@ -597,3 +601,38 @@ class Envio(models.Model):
             return
 
         super().save(*args, **kwargs)
+
+
+# ============================================================
+# MENSAJES
+# ============================================================
+
+
+class Mensaje(models.Model):
+    """Mensaje interno de la aplicación, de un usuario a otro."""
+
+    remitente = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name="mensajes_enviados",
+    )
+
+    destinatario = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name="mensajes_recibidos",
+    )
+
+    texto = models.TextField(max_length=1000)
+
+    leido = models.BooleanField(default=False)
+
+    creado_en = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-creado_en", "-id"]
+        verbose_name = "Mensaje"
+        verbose_name_plural = "Mensajes"
+
+    def __str__(self):
+        return f"{self.remitente} → {self.destinatario}: {self.texto[:30]}"

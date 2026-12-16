@@ -5,7 +5,8 @@ import Login from "./Components/Login";
 import GeneralHeader from "./Components/GeneralHeader";
 import ViajesClientes from "./Components/ViajesClientes";
 import ViajesStaff from "./Components/ViajesStaff";
-import ViajesAdmin from "./Components/ViajesAdmin";
+import PanelAdmin from "./Components/PanelAdmin";
+import Bandeja from "./Components/Bandeja";
 import GeneralFooter from "./Components/GeneralFooter";
 import TipoUsuario from "./Components/TipoUsuario";
 import Cargando from "./Components/Cargando";
@@ -16,6 +17,7 @@ import {
   cerrarSesion,
   obtenerRefreshGuardado,
   refreshAccessToken,
+  obtenerMensajes,
   type UsuarioActual,
 } from "./Services/api";
 import { MonedaContext } from "./Services/moneda";
@@ -29,7 +31,8 @@ function App() {
   );
   const [accessToken, setAccessToken] = useState("");
   const [perfil, setPerfil] = useState<UsuarioActual | null>(null);
-  const [verPerfil, setVerPerfil] = useState(false);
+  const [pantalla, setPantalla] = useState<"inicio" | "perfil" | "mensajes">("inicio");
+  const [noLeidos, setNoLeidos] = useState(0);
   const [enfocarMoneda, setEnfocarMoneda] = useState(false);
   const [aviso, setAviso] = useState("");
 
@@ -59,6 +62,47 @@ function App() {
 
 
   // ==========================================================
+  // MENSAJES SIN LEER (se revisan al entrar y cada minuto)
+  // ==========================================================
+
+  const miId = perfil?.id;
+  const hayTokenYSesion = accessToken !== "" && login !== "" && miId !== undefined;
+
+  useEffect(() => {
+
+    if (!hayTokenYSesion) {
+      return;
+    }
+
+    let activo = true;
+
+    async function revisar() {
+      try {
+        const lista = await obtenerMensajes(accessToken, setAccessToken);
+        if (activo) {
+          setNoLeidos(
+            lista.filter((m) => m.destinatario === miId && !m.leido).length
+          );
+        }
+      } catch {
+        // Un fallo puntual no debe molestar al usuario.
+      }
+    }
+
+    revisar();
+    const intervalo = window.setInterval(revisar, 60_000);
+
+    return () => {
+      activo = false;
+      window.clearInterval(intervalo);
+    };
+
+    // El token se renueva solo; no debe reiniciar el sondeo.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hayTokenYSesion, miId]);
+
+
+  // ==========================================================
   // SESIÓN EXPIRADA EN CUALQUIER PARTE DE LA APLICACIÓN
   // ==========================================================
 
@@ -67,7 +111,8 @@ function App() {
     function alExpirar() {
       setAccessToken("");
       setPerfil(null);
-      setVerPerfil(false);
+      setPantalla("inicio");
+      setNoLeidos(0);
       setLogin("");
       setAviso("Tu sesión expiró. Inicia sesión de nuevo.");
     }
@@ -90,7 +135,8 @@ function App() {
 
     setAccessToken("");
     setPerfil(null);
-    setVerPerfil(false);
+    setPantalla("inicio");
+    setNoLeidos(0);
     setAviso("");
     setLogin("");
   }
@@ -128,7 +174,7 @@ function App() {
 
   function abrirPerfil(moneda = false) {
     setEnfocarMoneda(moneda);
-    setVerPerfil(true);
+    setPantalla("perfil");
   }
 
   const contextoMoneda = {
@@ -142,7 +188,9 @@ function App() {
 
       <GeneralHeader
         perfil={perfil}
+        noLeidos={noLeidos}
         onPerfil={() => abrirPerfil()}
+        onMensajes={() => setPantalla("mensajes")}
         onLogout={handleLogout}
       />
 
@@ -187,19 +235,30 @@ function App() {
             CLIENTE
         ================================================== */}
 
-        {perfil && login !== "" && verPerfil && (
+        {perfil && login !== "" && pantalla === "perfil" && (
           <Perfil
             perfil={perfil}
             accessToken={accessToken}
             onRefreshToken={setAccessToken}
             onGuardado={setPerfil}
-            onVolver={() => setVerPerfil(false)}
+            onVolver={() => setPantalla("inicio")}
             enfocarMoneda={enfocarMoneda}
           />
         )}
 
 
-        {login === "cliente" && !verPerfil && (
+        {perfil && login !== "" && pantalla === "mensajes" && (
+          <Bandeja
+            accessToken={accessToken}
+            onRefreshToken={setAccessToken}
+            miId={perfil.id}
+            onVolver={() => setPantalla("inicio")}
+            onNoLeidos={setNoLeidos}
+          />
+        )}
+
+
+        {login === "cliente" && pantalla === "inicio" && (
           <ViajesClientes
             accessToken={accessToken}
             onRefreshToken={setAccessToken}
@@ -211,8 +270,12 @@ function App() {
             ADMIN
         ================================================== */}
 
-        {login === "admin" && !verPerfil && (
-          <ViajesAdmin />
+        {login === "admin" && pantalla === "inicio" && perfil && (
+          <PanelAdmin
+            accessToken={accessToken}
+            onRefreshToken={setAccessToken}
+            miId={perfil.id}
+          />
         )}
 
 
@@ -220,7 +283,7 @@ function App() {
             STAFF
         ================================================== */}
 
-        {login === "staff" && !verPerfil && (
+        {login === "staff" && pantalla === "inicio" && (
           <ViajesStaff />
         )}
 

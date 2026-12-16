@@ -68,6 +68,7 @@ class Command(BaseCommand):
             envio = Envio.objects.create(
                 viaje=viaje,
                 producto=producto,
+                aprobado=True,
                 tarifa=tarifa,
                 peso=Decimal(peso),
                 costo_compra=Decimal(compra),

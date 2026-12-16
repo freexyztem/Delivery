@@ -6,14 +6,18 @@ import type { UsuarioActual } from "../Services/api";
 interface GeneralHeaderProps {
   // Sin perfil no hay sesión iniciada: solo se muestra la marca.
   perfil: UsuarioActual | null;
+  noLeidos?: number;
   onPerfil?: () => void;
+  onMensajes?: () => void;
   onLogout?: () => void;
 }
 
 
 export default function GeneralHeader({
   perfil,
+  noLeidos = 0,
   onPerfil,
+  onMensajes,
   onLogout,
 }: GeneralHeaderProps) {
 
@@ -75,6 +79,7 @@ export default function GeneralHeader({
               {perfil.foto
                 ? <img src={perfil.foto} alt="" />
                 : perfil.iniciales}
+              {noLeidos > 0 && <span className="punto-aviso" aria-hidden="true" />}
             </button>
 
             {menuAbierto && (
@@ -88,6 +93,16 @@ export default function GeneralHeader({
                   }}
                 >
                   Mi perfil
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuAbierto(false);
+                    onMensajes?.();
+                  }}
+                >
+                  Mensajes{noLeidos > 0 ? ` (${noLeidos})` : ""}
                 </button>
                 <button
                   type="button"

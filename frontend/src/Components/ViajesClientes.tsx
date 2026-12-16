@@ -10,50 +10,7 @@ import {
 } from "../Services/api";
 import Cargando from "./Cargando";
 import Dinero from "./Dinero";
-
-
-// ============================================================
-// ETAPAS DEL ENVÍO
-// ============================================================
-//
-// El orden es el del progreso: cada punto lleno es una etapa
-// completada. Debe coincidir con Envio.EstadoEntrega del backend.
-
-const ETAPAS = [
-  { estado: "PENDIENTE", texto: "pedido recibido" },
-  { estado: "EMPACANDO", texto: "empacando en USA" },
-  { estado: "ENVIADO", texto: "enviando a Honduras" },
-  { estado: "RECIBIDO", texto: "recibido en Honduras" },
-  { estado: "ENTREGANDO", texto: "entregando" },
-  { estado: "ENTREGADO", texto: "Entregado!" },
-];
-
-
-function etapaDe(estado: string) {
-
-  const indice = ETAPAS.findIndex((etapa) => etapa.estado === estado);
-
-  return indice === -1 ? 0 : indice;
-}
-
-
-// ============================================================
-// FORMATOS
-// ============================================================
-
-const MESES = [
-  "JAN", "FEB", "MAR", "APR", "MAY", "JUN",
-  "JUL", "AUG", "SEP", "OCT", "NOV", "DEC",
-];
-
-
-// "2026-09-28" -> "SEP/28/2026" (sin pasar por zonas horarias)
-function formatearFecha(fecha: string) {
-
-  const [anio, mes, dia] = fecha.split("-");
-
-  return `${MESES[Number(mes) - 1]}/${dia}/${anio}`;
-}
+import { ETAPAS, etapaDe, formatearFecha } from "../Services/etapas";
 
 
 function libras(peso: string) {
@@ -336,7 +293,9 @@ function ViajesClientes({
                         </span>
 
                         <span className="envio-estado">
-                          {ETAPAS[etapa].texto}
+                          {envio.aprobado
+                            ? ETAPAS[etapa].texto
+                            : "pendiente de aprobación"}
                         </span>
 
                         <Progreso etapa={etapa} />

@@ -1,11 +1,13 @@
 from rest_framework.views import APIView
 from rest_framework.response import Response
-from rest_framework import viewsets
+from rest_framework import status, viewsets
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from django.contrib.auth import get_user_model
+from django.db.models import Q
 
 from .models import (
     StaffViaje,
@@ -13,6 +15,7 @@ from .models import (
     Viaje,
     Producto,
     Envio,
+    Mensaje,
 )
 
 from .permissions import (
@@ -28,6 +31,8 @@ from .serializers import (
     ProductoSerializer,
     EnvioSerializer,
     PerfilSerializer,
+    MensajeSerializer,
+    NuevoMensajeSerializer,
 )
 
 User = get_user_model()
@@ -181,7 +186,8 @@ class EnvioViewSet(VistaPorRol):
     serializer_class = EnvioSerializer
 
     def filtrar_staff(self, queryset, user):
-        return queryset.filter(viaje_id__in=self.viajes_de(user))
+        # El staff solo trabaja con los productos ya aprobados.
+        return queryset.filter(viaje_id__in=self.viajes_de(user), aprobado=True)
 
     def filtrar_cliente(self, queryset, user):
         return queryset.filter(producto__cliente=user)
@@ -303,3 +309,69 @@ class LogoutView(APIView):
             pass
 
         return Response(status=204)
+
+
+# ============================================================
+# MENSAJES
+# ============================================================
+
+
+class MensajeViewSet(viewsets.ModelViewSet):
+    """
+    Cada usuario lee los mensajes que recibe y los marca como leídos.
+    Solo el administrador envía (a uno o varios usuarios) y ve
+    además lo que envió.
+    """
+
+    serializer_class = MensajeSerializer
+
+    permission_classes = [IsAuthenticated]
+
+    http_method_names = ["get", "post", "patch", "head", "options"]
+
+    def get_queryset(self):
+
+        user = self.request.user
+
+        queryset = Mensaje.objects.select_related("remitente", "destinatario")
+
+        if user.is_superuser:
+            return queryset.filter(Q(remitente=user) | Q(destinatario=user))
+
+        return queryset.filter(destinatario=user)
+
+    def create(self, request, *args, **kwargs):
+
+        if not request.user.is_superuser:
+            raise PermissionDenied("Solo el administrador envía mensajes.")
+
+        datos = NuevoMensajeSerializer(
+            data=request.data,
+            context={"request": request},
+        )
+        datos.is_valid(raise_exception=True)
+
+        mensajes = Mensaje.objects.bulk_create(
+            [
+                Mensaje(
+                    remitente=request.user,
+                    destinatario=destinatario,
+                    texto=datos.validated_data["texto"],
+                )
+                for destinatario in datos.validated_data["destinatarios"]
+            ]
+        )
+
+        return Response(
+            {"enviados": len(mensajes)},
+            status=status.HTTP_201_CREATED,
+        )
+
+    def partial_update(self, request, *args, **kwargs):
+
+        mensaje = self.get_object()
+
+        if mensaje.destinatario_id != request.user.id:
+            raise PermissionDenied("Solo quien recibe el mensaje puede marcarlo.")
+
+        return super().partial_update(request, *args, **kwargs)

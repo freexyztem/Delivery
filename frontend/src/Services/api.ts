@@ -22,6 +22,7 @@ export interface Envio {
   fee_tarjeta: string;
   fee_cuenta_premium: string;
   precio_fijo: string;
+  aprobado: boolean;
   estado_entrega: string;
   estado_pago: string;
   subtotal: string;
@@ -405,3 +406,123 @@ export async function obtenerProductos(
 
   return response.json();
 }
+
+
+// ============================================================
+// PANEL DEL ADMINISTRADOR Y MENSAJES
+// ============================================================
+
+export interface Usuario {
+  id: number;
+  username: string;
+  first_name: string;
+  last_name: string;
+  email: string;
+  telefono: string;
+  is_active: boolean;
+  iniciales: string;
+  rol: "admin" | "staff" | "cliente";
+}
+
+export interface AsignacionStaff {
+  id: number;
+  viaje: number;
+  usuario: number;
+  rol: string;
+}
+
+export interface Mensaje {
+  id: number;
+  remitente: number;
+  remitente_nombre: string;
+  destinatario: number;
+  destinatario_nombre: string;
+  texto: string;
+  leido: boolean;
+  creado_en: string;
+}
+
+export type OnRefresh = (accessToken: string) => void;
+
+
+// Petición con sesión que devuelve el JSON (o null si no hay cuerpo).
+// Un 400 llega como ErrorDeValidacion con el mensaje de cada campo.
+async function pedir<T>(
+  ruta: string,
+  accessToken: string,
+  onRefreshToken: OnRefresh,
+  opciones: { method?: string; datos?: unknown } = {}
+): Promise<T> {
+
+  const response = await fetchWithAuth(
+    `${API_URL}${ruta}`,
+    accessToken,
+    onRefreshToken,
+    {
+      method: opciones.method,
+      body:
+        opciones.datos === undefined
+          ? undefined
+          : JSON.stringify(opciones.datos),
+    }
+  );
+
+  if (response.status === 400) {
+
+    const errores: Record<string, string[] | string> =
+      await response.json();
+
+    const campos: Record<string, string> = {};
+
+    for (const [campo, mensaje] of Object.entries(errores)) {
+      campos[campo] = Array.isArray(mensaje) ? mensaje[0] : String(mensaje);
+    }
+
+    throw new ErrorDeValidacion(campos);
+  }
+
+  if (!response.ok) {
+    throw new Error(`Error ${response.status} en ${ruta}`);
+  }
+
+  return response.status === 204 ? (null as T) : response.json();
+}
+
+
+export const obtenerUsuarios = (t: string, r: OnRefresh) =>
+  pedir<Usuario[]>("usuarios/", t, r);
+
+export const obtenerStaff = (t: string, r: OnRefresh) =>
+  pedir<AsignacionStaff[]>("staff/", t, r);
+
+export const asignarStaff = (
+  t: string,
+  r: OnRefresh,
+  datos: { viaje: number; usuario: number; rol: string }
+) => pedir<AsignacionStaff>("staff/", t, r, { method: "POST", datos });
+
+export const quitarStaff = (t: string, r: OnRefresh, id: number) =>
+  pedir<null>(`staff/${id}/`, t, r, { method: "DELETE" });
+
+export const actualizarEnvio = (
+  t: string,
+  r: OnRefresh,
+  id: number,
+  datos: Partial<Pick<Envio, "aprobado" | "estado_entrega">>
+) => pedir<Envio>(`envios/${id}/`, t, r, { method: "PATCH", datos });
+
+export const obtenerMensajes = (t: string, r: OnRefresh) =>
+  pedir<Mensaje[]>("mensajes/", t, r);
+
+export const enviarMensaje = (
+  t: string,
+  r: OnRefresh,
+  datos: { destinatarios: number[]; texto: string }
+) =>
+  pedir<{ enviados: number }>("mensajes/", t, r, { method: "POST", datos });
+
+export const marcarMensajeLeido = (t: string, r: OnRefresh, id: number) =>
+  pedir<Mensaje>(`mensajes/${id}/`, t, r, {
+    method: "PATCH",
+    datos: { leido: true },
+  });

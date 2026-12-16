@@ -530,3 +530,175 @@ form button:disabled:hover{
 .perfil form fieldset {
   margin: 0;
 }
+
+/* ---------- Panel del administrador y mensajes ---------- */
+.avatar {
+  position: relative;
+  overflow: visible;
+}
+.avatar img {
+  border-radius: 50%;
+}
+.punto-aviso {
+  position: absolute;
+  top: -2px;
+  right: -2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: #d93025;
+  border: 2px solid var(--tarjeta-clara);
+}
+.pestanas {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 18px;
+  overflow-x: auto;
+}
+.pestana,
+.filtro {
+  border: 0;
+  border-radius: 999px;
+  background: var(--tarjeta-clara);
+  padding: 10px 16px;
+  font: 600 14px var(--font-principal);
+  color: var(--color-principal);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.pestana.activa,
+.filtro.activo {
+  background: var(--color-principal);
+  color: #fff;
+}
+.filtros {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.tarjeta-admin {
+  background: var(--tarjeta-clara);
+  border-radius: 28px;
+  padding: 18px 18px 20px;
+  margin-bottom: 16px;
+  text-align: left;
+}
+.tarjeta-admin h3 {
+  margin: 0 0 10px;
+  font-size: 16px;
+  font-weight: 700;
+}
+.tarjeta-admin ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.fila-admin {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
+}
+.fila-datos {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: 14px;
+}
+.fila-datos span {
+  overflow-wrap: anywhere;
+}
+.suave {
+  color: var(--texto-suave);
+  font-size: 13px;
+}
+.tarjeta-admin select,
+.tarjeta-admin textarea {
+  border: 0;
+  border-radius: 14px;
+  background: #fff;
+  padding: 10px 12px;
+  font: 14px var(--font-principal);
+  max-width: 100%;
+}
+.tarjeta-admin textarea {
+  width: 100%;
+  resize: vertical;
+}
+.asignar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.boton-principal.pequeno {
+  padding: 10px 18px;
+  font-size: 14px;
+}
+.destinatarios {
+  max-height: 220px;
+  overflow-y: auto;
+  margin-bottom: 12px !important;
+}
+.destinatarios label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+  font-size: 15px;
+}
+.etiqueta {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.lista-mensajes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.mensaje {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+  border: 0;
+  border-radius: 24px;
+  background: var(--tarjeta-clara);
+  padding: 16px 18px;
+  font: 14px var(--font-principal);
+  color: var(--color-principal);
+  cursor: pointer;
+}
+.mensaje.nuevo {
+  background: var(--tarjeta-azul);
+}
+.mensaje-cabecera {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.mensaje-texto {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.mensaje-aviso {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.tarjeta-admin .filtro {
+  background: #fff;
+}
+.tarjeta-admin .filtro.activo {
+  background: var(--color-principal);
+}

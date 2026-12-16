@@ -10,7 +10,7 @@ from django.test import TestCase, override_settings
 from rest_framework.test import APITestCase
 
 from .bootstrap import crear_administrador_inicial
-from .models import Envio, Producto, StaffViaje, Tarifa, User, Viaje
+from .models import Envio, Mensaje, Producto, StaffViaje, Tarifa, User, Viaje
 from .services import calcular_monto_envio, recalcular_envio
 
 
@@ -45,6 +45,7 @@ class DatosBase:
         cls.envio_ana = Envio.objects.create(
             viaje=cls.viaje_ana,
             producto=cls.zapatos,
+            aprobado=True,
             tarifa=cls.tarifa,
             peso=Decimal("5.00"),
             extra_fee=Decimal("5.00"),
@@ -52,6 +53,7 @@ class DatosBase:
         cls.envio_luis = Envio.objects.create(
             viaje=cls.viaje_luis,
             producto=cls.telefono,
+            aprobado=True,
             tarifa=cls.tarifa,
             peso=Decimal("2.00"),
             precio_fijo=Decimal("35.00"),
@@ -477,3 +479,150 @@ class PerfilTest(DatosBase, APITestCase):
 
     def test_requiere_sesion(self):
         self.assertEqual(self.client.get("/api/usuario/").status_code, 401)
+
+
+class AprobacionTest(DatosBase, APITestCase):
+
+    def nuevo_envio(self):
+        return Envio.objects.create(
+            viaje=self.viaje_ana,
+            producto=Producto.objects.create(nombre="Gafas", cliente=self.ana),
+            tarifa=self.tarifa,
+            peso=Decimal("1.00"),
+        )
+
+    def test_producto_nuevo_nace_sin_aprobar_y_el_staff_no_lo_ve(self):
+        envio = self.nuevo_envio()
+        self.assertFalse(envio.aprobado)
+
+        self.client.force_authenticate(self.staff)
+        ids = {fila["id"] for fila in self.client.get("/api/envios/").data}
+        self.assertNotIn(envio.id, ids)
+        self.assertIn(self.envio_ana.id, ids)
+
+        # El cliente sí lo ve, con su marca de aprobación.
+        self.client.force_authenticate(self.ana)
+        filas = {f["id"]: f for f in self.client.get("/api/envios/").data}
+        self.assertFalse(filas[envio.id]["aprobado"])
+
+    def test_el_admin_aprueba_y_cambia_el_estado(self):
+        envio = self.nuevo_envio()
+        self.client.force_authenticate(self.admin)
+
+        # Sin aprobar no puede avanzar.
+        respuesta = self.client.patch(
+            f"/api/envios/{envio.id}/", {"estado_entrega": "ENVIADO"}, format="json"
+        )
+        self.assertEqual(respuesta.status_code, 400)
+
+        # Aprobar y avanzar en la misma petición.
+        respuesta = self.client.patch(
+            f"/api/envios/{envio.id}/",
+            {"aprobado": True, "estado_entrega": "ENVIADO"},
+            format="json",
+        )
+        self.assertEqual(respuesta.status_code, 200)
+        envio.refresh_from_db()
+        self.assertTrue(envio.aprobado)
+        self.assertEqual(envio.estado_entrega, "ENVIADO")
+
+    def test_nadie_mas_aprueba(self):
+        envio = self.nuevo_envio()
+        for usuario in (self.staff, self.ana):
+            self.client.force_authenticate(usuario)
+            respuesta = self.client.patch(
+                f"/api/envios/{envio.id}/", {"aprobado": True}, format="json"
+            )
+            self.assertEqual(respuesta.status_code, 403)
+
+    def test_el_admin_asigna_viajes_al_staff(self):
+        self.client.force_authenticate(self.admin)
+        respuesta = self.client.post(
+            "/api/staff/",
+            {
+                "viaje": self.viaje_luis.id,
+                "usuario": self.staff.id,
+                "rol": "REPARTIDOR",
+            },
+            format="json",
+        )
+        self.assertEqual(respuesta.status_code, 201)
+
+        self.client.force_authenticate(self.staff)
+        ids = {fila["id"] for fila in self.client.get("/api/viajes/").data}
+        self.assertIn(self.viaje_luis.id, ids)
+
+
+class MensajesTest(DatosBase, APITestCase):
+
+    def test_el_admin_envia_a_varios(self):
+        self.client.force_authenticate(self.admin)
+        respuesta = self.client.post(
+            "/api/mensajes/",
+            {"destinatarios": [self.ana.id, self.staff.id], "texto": "  Hola  "},
+            format="json",
+        )
+        self.assertEqual(respuesta.status_code, 201)
+        self.assertEqual(respuesta.data["enviados"], 2)
+        self.assertEqual(Mensaje.objects.filter(texto="Hola").count(), 2)
+
+        # El admin ve lo que envió.
+        self.assertEqual(len(self.client.get("/api/mensajes/").data), 2)
+
+    def test_cada_uno_lee_solo_los_suyos_y_los_marca(self):
+        Mensaje.objects.create(remitente=self.admin, destinatario=self.ana, texto="Para Ana")
+        mensaje_luis = Mensaje.objects.create(
+            remitente=self.admin, destinatario=self.luis, texto="Para Luis"
+        )
+
+        self.client.force_authenticate(self.ana)
+        filas = self.client.get("/api/mensajes/").data
+        self.assertEqual([f["texto"] for f in filas], ["Para Ana"])
+
+        # Ana no puede tocar el de Luis (ni verlo).
+        respuesta = self.client.patch(
+            f"/api/mensajes/{mensaje_luis.id}/", {"leido": True}, format="json"
+        )
+        self.assertEqual(respuesta.status_code, 404)
+
+        respuesta = self.client.patch(
+            f"/api/mensajes/{filas[0]['id']}/", {"leido": True}, format="json"
+        )
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertTrue(Mensaje.objects.get(id=filas[0]["id"]).leido)
+
+    def test_solo_el_admin_envia_y_el_texto_no_se_edita(self):
+        self.client.force_authenticate(self.ana)
+        respuesta = self.client.post(
+            "/api/mensajes/",
+            {"destinatarios": [self.luis.id], "texto": "Hola"},
+            format="json",
+        )
+        self.assertEqual(respuesta.status_code, 403)
+
+        mensaje = Mensaje.objects.create(
+            remitente=self.admin, destinatario=self.ana, texto="Original"
+        )
+        self.client.patch(
+            f"/api/mensajes/{mensaje.id}/", {"texto": "Cambiado"}, format="json"
+        )
+        mensaje.refresh_from_db()
+        self.assertEqual(mensaje.texto, "Original")
+
+    def test_datos_invalidos(self):
+        self.client.force_authenticate(self.admin)
+        invalidos = [
+            {"destinatarios": [], "texto": "Hola"},
+            {"destinatarios": [self.ana.id], "texto": "   "},
+            {"destinatarios": [self.ana.id], "texto": "x" * 1001},
+            {"destinatarios": [99999], "texto": "Hola"},
+            {"destinatarios": [self.admin.id], "texto": "Hola"},
+        ]
+        for datos in invalidos:
+            with self.subTest(datos=datos):
+                respuesta = self.client.post("/api/mensajes/", datos, format="json")
+                self.assertEqual(respuesta.status_code, 400)
+        self.assertEqual(Mensaje.objects.count(), 0)
+
+    def test_requiere_sesion(self):
+        self.assertEqual(self.client.get("/api/mensajes/").status_code, 401)

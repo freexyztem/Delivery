@@ -10,6 +10,7 @@ from .models import (
     StaffViaje,
     Producto,
     Envio,
+    Mensaje,
 )
 
 from .services import recalcular_envio
@@ -104,6 +105,16 @@ class CamposSoloAdminMixin:
 
 class UserSerializer(serializers.ModelSerializer):
 
+    iniciales = serializers.CharField(read_only=True)
+    rol = serializers.SerializerMethodField()
+
+    def get_rol(self, usuario):
+        if usuario.is_superuser:
+            return "admin"
+        if usuario.is_staff:
+            return "staff"
+        return "cliente"
+
     class Meta:
         model = User
 
@@ -115,6 +126,9 @@ class UserSerializer(serializers.ModelSerializer):
             "last_name",
             "telefono",
             "ultima_tarifa",
+            "is_active",
+            "iniciales",
+            "rol",
         ]
 
         read_only_fields = [
@@ -320,6 +334,7 @@ class EnvioSerializer(CamposSoloAdminMixin, serializers.ModelSerializer):
             "fee_tarjeta",
             "fee_cuenta_premium",
             "precio_fijo",
+            "aprobado",
             "estado_entrega",
             "estado_pago",
             "subtotal",
@@ -372,6 +387,22 @@ class EnvioSerializer(CamposSoloAdminMixin, serializers.ModelSerializer):
         except ErrorDjango as error:
             raise serializers.ValidationError(error.message_dict)
 
+        # Un producto sin aprobar no avanza de su primera etapa.
+        aprobado = attrs.get(
+            "aprobado", self.instance.aprobado if self.instance else False
+        )
+        estado = attrs.get(
+            "estado_entrega",
+            self.instance.estado_entrega
+            if self.instance
+            else Envio.EstadoEntrega.PENDIENTE,
+        )
+
+        if not aprobado and estado != Envio.EstadoEntrega.PENDIENTE:
+            raise serializers.ValidationError(
+                {"estado_entrega": "Aprueba el producto antes de cambiar su estado."}
+            )
+
         return attrs
 
     def create(self, validated_data):
@@ -389,3 +420,75 @@ class EnvioSerializer(CamposSoloAdminMixin, serializers.ModelSerializer):
         recalcular_envio(instance)
 
         return instance
+
+
+# ============================================================
+# MENSAJES
+# ============================================================
+
+
+class MensajeSerializer(serializers.ModelSerializer):
+
+    remitente_nombre = serializers.SerializerMethodField()
+    destinatario_nombre = serializers.SerializerMethodField()
+
+    def _nombre(self, usuario):
+        completo = f"{usuario.first_name} {usuario.last_name}".strip()
+        return completo or usuario.username
+
+    def get_remitente_nombre(self, mensaje):
+        return self._nombre(mensaje.remitente)
+
+    def get_destinatario_nombre(self, mensaje):
+        return self._nombre(mensaje.destinatario)
+
+    class Meta:
+        model = Mensaje
+
+        fields = [
+            "id",
+            "remitente",
+            "remitente_nombre",
+            "destinatario",
+            "destinatario_nombre",
+            "texto",
+            "leido",
+            "creado_en",
+        ]
+
+        # Desde la API solo se puede cambiar "leido", y solo el
+        # destinatario (lo controla la vista).
+        read_only_fields = [
+            "id",
+            "remitente",
+            "destinatario",
+            "texto",
+            "creado_en",
+        ]
+
+
+class NuevoMensajeSerializer(serializers.Serializer):
+    """Un texto para uno o varios destinatarios."""
+
+    destinatarios = serializers.ListField(
+        child=serializers.IntegerField(),
+        min_length=1,
+        max_length=200,
+    )
+
+    texto = serializers.CharField(max_length=1000)
+
+    def validate_texto(self, valor):
+        valor = valor.strip()
+        if not valor:
+            raise serializers.ValidationError("Escribe un mensaje.")
+        return valor
+
+    def validate_destinatarios(self, ids):
+        ids = set(ids)
+        usuarios = User.objects.filter(id__in=ids, is_active=True)
+        if usuarios.count() != len(ids):
+            raise serializers.ValidationError("Algún destinatario no existe.")
+        if self.context["request"].user.id in ids:
+            raise serializers.ValidationError("No puedes enviarte mensajes a ti mismo.")
+        return list(usuarios)
