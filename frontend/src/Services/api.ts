@@ -51,11 +51,37 @@ export interface Producto {
   creado_en: string;
 }
 
+export type Moneda = "USD" | "HNL";
+
 export interface UsuarioActual {
   id: number;
   username: string;
+  first_name: string;
+  last_name: string;
+  email: string;
+  telefono: string;
+  foto: string;
+  moneda: Moneda;
   iniciales: string;
   rol: string;
+}
+
+// Lo que el usuario puede cambiar de su perfil.
+export type DatosPerfil = Partial<
+  Pick<
+    UsuarioActual,
+    "first_name" | "last_name" | "email" | "telefono" | "foto" | "moneda"
+  >
+>;
+
+// Errores por campo que devuelve el servidor (400).
+export class ErrorDeValidacion extends Error {
+  campos: Record<string, string>;
+
+  constructor(campos: Record<string, string>) {
+    super("Datos no válidos");
+    this.campos = campos;
+  }
 }
 
 
@@ -184,7 +210,8 @@ export async function cerrarSesion(): Promise<void> {
 export async function fetchWithAuth(
   url: string,
   accessToken: string,
-  onRefreshToken: (accessToken: string) => void
+  onRefreshToken: (accessToken: string) => void,
+  opciones: { method?: string; body?: string } = {}
 ): Promise<Response> {
 
   // ----------------------------------------------------------
@@ -192,7 +219,8 @@ export async function fetchWithAuth(
   // ----------------------------------------------------------
 
   let response = await fetch(url, {
-    method: "GET",
+    method: opciones.method ?? "GET",
+    body: opciones.body,
 
     headers: {
       Authorization: `Bearer ${accessToken}`,
@@ -233,7 +261,8 @@ export async function fetchWithAuth(
   // ----------------------------------------------------------
 
   response = await fetch(url, {
-    method: "GET",
+    method: opciones.method ?? "GET",
+    body: opciones.body,
 
     headers: {
       Authorization: `Bearer ${newAccessToken}`,
@@ -264,6 +293,45 @@ export async function conectarTipoUsuario(
 
   if (!response.ok) {
     throw new Error("No se pudo obtener el tipo de usuario");
+  }
+
+  return response.json();
+}
+
+
+// ============================================================
+// GUARDAR PERFIL
+// ============================================================
+
+export async function guardarPerfil(
+  accessToken: string,
+  onRefreshToken: (accessToken: string) => void,
+  datos: DatosPerfil
+): Promise<UsuarioActual> {
+
+  const response = await fetchWithAuth(
+    `${API_URL}usuario/`,
+    accessToken,
+    onRefreshToken,
+    { method: "PATCH", body: JSON.stringify(datos) }
+  );
+
+  if (response.status === 400) {
+
+    const errores: Record<string, string[] | string> =
+      await response.json();
+
+    const campos: Record<string, string> = {};
+
+    for (const [campo, mensaje] of Object.entries(errores)) {
+      campos[campo] = Array.isArray(mensaje) ? mensaje[0] : mensaje;
+    }
+
+    throw new ErrorDeValidacion(campos);
+  }
+
+  if (!response.ok) {
+    throw new Error("No se pudo guardar el perfil");
   }
 
   return response.json();

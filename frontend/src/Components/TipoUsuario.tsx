@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import {
   conectarTipoUsuario,
+  type UsuarioActual,
 } from "../Services/api";
 import Cargando from "./Cargando";
 
@@ -10,7 +11,7 @@ interface TipoUsuarioProps {
 
   accessToken: string;
 
-  onConnect: (rol: string, iniciales: string) => void;
+  onConnect: (usuario: UsuarioActual) => void;
 
   onRefreshToken: (
     accessToken: string
@@ -38,7 +39,7 @@ export default function TipoUsuario({
           onRefreshToken
         );
 
-        onConnect(usuario.rol, usuario.iniciales);
+        onConnect(usuario);
 
       } catch (error) {
 

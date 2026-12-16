@@ -9,6 +9,7 @@ import {
   type Producto,
 } from "../Services/api";
 import Cargando from "./Cargando";
+import Dinero from "./Dinero";
 
 
 // ============================================================
@@ -52,15 +53,6 @@ function formatearFecha(fecha: string) {
   const [anio, mes, dia] = fecha.split("-");
 
   return `${MESES[Number(mes) - 1]}/${dia}/${anio}`;
-}
-
-
-function dinero(valor: number | string) {
-
-  return Number(valor).toLocaleString("en-US", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
 }
 
 
@@ -264,6 +256,8 @@ function ViajesClientes({
           0
         );
 
+        const cambio = viaje.tipo_cambio_lps;
+
         const clase = [
           "tarjeta-viaje",
           activo ? "activo" : "completado",
@@ -290,7 +284,7 @@ function ViajesClientes({
 
                 {abierto && !sinProductos && (
                   <span className="viaje-total">
-                    $ {dinero(total)}
+                    <Dinero usd={total} cambio={cambio} />
                   </span>
                 )}
               </button>
@@ -357,12 +351,12 @@ function ViajesClientes({
                         </span>
 
                         <span className="envio-monto">
-                          $ {dinero(envio.subtotal)} <small>USD</small>
+                          <Dinero usd={envio.subtotal} cambio={cambio} sigla />
                         </span>
 
                         {Number(envio.fee_total) > 0 && (
                           <span className="envio-fee">
-                            + $ {dinero(envio.fee_total)} USD Fee
+                            + <Dinero usd={envio.fee_total} cambio={cambio} sigla /> Fee
                           </span>
                         )}
 

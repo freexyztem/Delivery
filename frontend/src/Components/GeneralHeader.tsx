@@ -1,15 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 
+import type { UsuarioActual } from "../Services/api";
+
 
 interface GeneralHeaderProps {
-  // Sin iniciales no hay sesión iniciada: solo se muestra la marca.
-  iniciales?: string;
+  // Sin perfil no hay sesión iniciada: solo se muestra la marca.
+  perfil: UsuarioActual | null;
+  onPerfil?: () => void;
   onLogout?: () => void;
 }
 
 
 export default function GeneralHeader({
-  iniciales,
+  perfil,
+  onPerfil,
   onLogout,
 }: GeneralHeaderProps) {
 
@@ -52,7 +56,7 @@ export default function GeneralHeader({
 
       <span className="encabezado-marca">SENDU</span>
 
-      {iniciales && (
+      {perfil && (
         <>
           {/* Espacios del diseño, todavía sin función. */}
           <span className="encabezado-circulo" aria-hidden="true" />
@@ -68,11 +72,23 @@ export default function GeneralHeader({
               aria-label="Menú de la cuenta"
               onClick={() => setMenuAbierto(!menuAbierto)}
             >
-              {iniciales}
+              {perfil.foto
+                ? <img src={perfil.foto} alt="" />
+                : perfil.iniciales}
             </button>
 
             {menuAbierto && (
               <div className="avatar-menu" role="menu">
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenuAbierto(false);
+                    onPerfil?.();
+                  }}
+                >
+                  Mi perfil
+                </button>
                 <button
                   type="button"
                   role="menuitem"

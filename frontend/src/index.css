@@ -362,3 +362,171 @@ form button:disabled:hover{
 .avatar-menu {
   top: 56px;
 }
+
+/* ---------- Perfil y moneda ---------- */
+.avatar {
+  overflow: hidden;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.avatar-grande {
+  width: 96px;
+  height: 96px;
+  font-size: 30px;
+  background: var(--color-principal);
+  color: #fff;
+  border-radius: 50%;
+  font-weight: 700;
+  cursor: default;
+}
+.dinero {
+  border: 0;
+  background: none;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  text-decoration: underline dotted transparent;
+  text-underline-offset: 3px;
+}
+.dinero:hover,
+.dinero:focus-visible {
+  text-decoration-color: currentColor;
+}
+.dinero small {
+  font-size: 0.8em;
+  font-weight: 500;
+}
+.perfil .volver {
+  border: 0;
+  background: none;
+  padding: 8px 4px;
+  margin-top: 8px;
+  font: 600 14px var(--font-principal);
+  cursor: pointer;
+}
+.perfil form {
+  background: var(--tarjeta-clara);
+  border-radius: 34px;
+  padding: 24px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.perfil-foto {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.perfil-foto-acciones {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.perfil-foto-acciones input[type="file"] {
+  display: none;
+}
+.boton-secundario {
+  border: 1.5px solid var(--color-principal);
+  background: none;
+  border-radius: 999px;
+  padding: 8px 16px;
+  font: 600 13px var(--font-principal);
+  cursor: pointer;
+  text-align: center;
+}
+.perfil .campo {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.perfil .campo label,
+.perfil .campo legend {
+  font-size: 13px;
+  font-weight: 600;
+  padding: 0;
+}
+.perfil .campo input[type="text"],
+.perfil .campo input:not([type]),
+.perfil .campo input[type="email"],
+.perfil .campo input[type="tel"] {
+  border: 0;
+  border-radius: 14px;
+  padding: 12px 14px;
+  font: 16px var(--font-principal);
+  background: #fff;
+  margin: 0;
+  width: 100%;
+}
+.moneda-opciones label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-weight: 500;
+  font-size: 15px;
+  padding: 6px 0;
+}
+.moneda-opciones:focus {
+  outline: 2px solid var(--color-principal);
+  outline-offset: 6px;
+  border-radius: 8px;
+}
+.ayuda {
+  margin: 0;
+  font-size: 12px;
+  color: var(--texto-suave);
+}
+.aviso-guardado {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.boton-principal {
+  border: 0;
+  border-radius: 999px;
+  background: var(--color-principal);
+  color: #fff;
+  padding: 14px;
+  font: 700 15px var(--font-principal);
+  cursor: pointer;
+}
+.boton-principal:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* Ajustes del perfil sobre los estilos globales de formulario */
+.perfil form {
+  text-align: left;
+}
+.perfil form .perfil-foto {
+  flex-direction: row;
+  justify-content: flex-start;
+  align-items: center;
+  margin: 0;
+}
+.perfil form .perfil-foto-acciones {
+  flex-direction: column;
+  align-items: flex-start;
+  margin: 0;
+}
+.perfil .error {
+  font-size: 13px;
+  text-align: left;
+  margin: 0;
+}
+.perfil form .campo,
+.perfil form fieldset {
+  margin: 0;
+}

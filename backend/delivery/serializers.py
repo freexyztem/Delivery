@@ -18,6 +18,62 @@ User = get_user_model()
 
 
 # ============================================================
+# PERFIL DEL USUARIO
+# ============================================================
+
+FOTO_MAX_CARACTERES = 300_000
+
+
+class PerfilSerializer(serializers.ModelSerializer):
+    """Datos que cada usuario puede ver y cambiar de sí mismo."""
+
+    iniciales = serializers.CharField(read_only=True)
+    rol = serializers.SerializerMethodField()
+
+    telefono = serializers.RegexField(
+        r"^[0-9+\-\s()]*$",
+        max_length=30,
+        required=False,
+        allow_blank=True,
+        error_messages={"invalid": "Usa solo números, espacios, + - ( )."},
+    )
+
+    class Meta:
+        model = User
+        fields = (
+            "id",
+            "username",
+            "first_name",
+            "last_name",
+            "email",
+            "telefono",
+            "foto",
+            "moneda",
+            "iniciales",
+            "rol",
+        )
+        read_only_fields = ("id", "username")
+
+    def get_rol(self, usuario):
+        if usuario.is_superuser:
+            return "admin"
+        if usuario.is_staff:
+            return "staff"
+        return "cliente"
+
+    def validate_foto(self, valor):
+        if valor == "":
+            return valor
+        if not valor.startswith(
+            ("data:image/jpeg;base64,", "data:image/png;base64,", "data:image/webp;base64,")
+        ):
+            raise serializers.ValidationError("La foto debe ser JPG, PNG o WebP.")
+        if len(valor) > FOTO_MAX_CARACTERES:
+            raise serializers.ValidationError("La foto es demasiado grande.")
+        return valor
+
+
+# ============================================================
 # CAMPOS RESERVADOS AL ADMINISTRADOR
 # ============================================================
 

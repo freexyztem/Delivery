@@ -409,3 +409,71 @@ class DatosParaLaPantallaTest(DatosBase, APITestCase):
         self.ana.first_name, self.ana.last_name = "Ana", "Gómez"
         self.ana.save()
         self.assertEqual(self.client.get("/api/usuario/").json()["iniciales"], "AG")
+
+
+
+class PerfilTest(DatosBase, APITestCase):
+
+    FOTO = "data:image/jpeg;base64,/9j/4AAQSkZJRg=="
+
+    def test_ver_y_editar_el_propio_perfil(self):
+        self.client.force_authenticate(self.ana)
+
+        datos = self.client.get("/api/usuario/").data
+        self.assertEqual(datos["moneda"], "USD")
+        self.assertEqual(datos["rol"], "cliente")
+
+        respuesta = self.client.patch(
+            "/api/usuario/",
+            {
+                "first_name": "Ana",
+                "last_name": "Gómez",
+                "email": "ana@ejemplo.com",
+                "telefono": "+504 9999-0000",
+                "moneda": "HNL",
+                "foto": self.FOTO,
+            },
+            format="json",
+        )
+
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(respuesta.data["iniciales"], "AG")
+        self.ana.refresh_from_db()
+        self.assertEqual(self.ana.moneda, "HNL")
+        self.assertEqual(self.ana.telefono, "+504 9999-0000")
+
+    def test_iniciales_sin_nombre_usan_el_usuario(self):
+        self.client.force_authenticate(self.ana)
+        self.assertEqual(
+            self.client.get("/api/usuario/").data["iniciales"],
+            self.ana.username[:2].upper(),
+        )
+
+    def test_datos_invalidos(self):
+        self.client.force_authenticate(self.ana)
+        invalidos = [
+            {"moneda": "EUR"},
+            {"email": "no-es-un-correo"},
+            {"telefono": "abc"},
+            {"foto": "http://sitio.com/foto.jpg"},
+            {"foto": "data:image/jpeg;base64," + "A" * 300_001},
+        ]
+        for datos in invalidos:
+            with self.subTest(datos=datos):
+                respuesta = self.client.patch("/api/usuario/", datos, format="json")
+                self.assertEqual(respuesta.status_code, 400)
+
+    def test_no_se_puede_cambiar_rol_ni_usuario(self):
+        self.client.force_authenticate(self.ana)
+        self.client.patch(
+            "/api/usuario/",
+            {"is_superuser": True, "is_staff": True, "username": "otro"},
+            format="json",
+        )
+        self.ana.refresh_from_db()
+        self.assertFalse(self.ana.is_superuser)
+        self.assertFalse(self.ana.is_staff)
+        self.assertNotEqual(self.ana.username, "otro")
+
+    def test_requiere_sesion(self):
+        self.assertEqual(self.client.get("/api/usuario/").status_code, 401)

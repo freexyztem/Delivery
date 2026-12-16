@@ -41,6 +41,22 @@ class User(AbstractUser):
         blank=True,
     )
 
+    class Moneda(models.TextChoices):
+        USD = "USD", "Dólares"
+        HNL = "HNL", "Lempiras"
+
+    # Foto de perfil como imagen pequeña en data URL (la reduce el
+    # navegador antes de enviarla). El disco de Render es efímero, así
+    # que no se guardan archivos; esto evita depender de otro servicio.
+    foto = models.TextField(blank=True)
+
+    # En qué moneda quiere ver los importes.
+    moneda = models.CharField(
+        max_length=3,
+        choices=Moneda.choices,
+        default=Moneda.USD,
+    )
+
     # Última tarifa utilizada por el usuario.
     #
     # NO representa historial.
@@ -60,6 +76,13 @@ class User(AbstractUser):
 
     def __str__(self):
         return self.username
+
+    @property
+    def iniciales(self):
+        """Iniciales del nombre y apellido, o del usuario si faltan."""
+        if self.first_name and self.last_name:
+            return f"{self.first_name[:1]}{self.last_name[:1]}".upper()
+        return self.username[:2].upper()
 
 
 # ============================================================

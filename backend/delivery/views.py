@@ -27,6 +27,7 @@ from .serializers import (
     ViajeSerializer,
     ProductoSerializer,
     EnvioSerializer,
+    PerfilSerializer,
 )
 
 User = get_user_model()
@@ -261,35 +262,20 @@ class UsuarioActualView(APIView):
 
     def get(self, request):
 
-        usuario = request.user
+        return Response(PerfilSerializer(request.user).data)
 
-        if usuario.is_superuser:
+    def patch(self, request):
 
-            rol = "admin"
-
-        elif usuario.is_staff:
-
-            rol = "staff"
-
-        else:
-
-            rol = "cliente"
-
-        # Iniciales para el avatar: nombre y apellido, o el usuario.
-        iniciales = (
-            f"{usuario.first_name[:1]}{usuario.last_name[:1]}"
-            if usuario.first_name and usuario.last_name
-            else usuario.username[:2]
-        ).upper()
-
-        return Response(
-            {
-                "id": usuario.id,
-                "username": usuario.username,
-                "iniciales": iniciales,
-                "rol": rol,
-            }
+        serializer = PerfilSerializer(
+            request.user,
+            data=request.data,
+            partial=True,
         )
+
+        serializer.is_valid(raise_exception=True)
+        serializer.save()
+
+        return Response(serializer.data)
 
 
 # ============================================================

@@ -9,13 +9,16 @@ import ViajesAdmin from "./Components/ViajesAdmin";
 import GeneralFooter from "./Components/GeneralFooter";
 import TipoUsuario from "./Components/TipoUsuario";
 import Cargando from "./Components/Cargando";
+import Perfil from "./Components/Perfil";
 
 import {
   EVENTO_SESION_EXPIRADA,
   cerrarSesion,
   obtenerRefreshGuardado,
   refreshAccessToken,
+  type UsuarioActual,
 } from "./Services/api";
+import { MonedaContext } from "./Services/moneda";
 
 
 function App() {
@@ -25,7 +28,9 @@ function App() {
     obtenerRefreshGuardado() ? "restaurando" : ""
   );
   const [accessToken, setAccessToken] = useState("");
-  const [iniciales, setIniciales] = useState("");
+  const [perfil, setPerfil] = useState<UsuarioActual | null>(null);
+  const [verPerfil, setVerPerfil] = useState(false);
+  const [enfocarMoneda, setEnfocarMoneda] = useState(false);
   const [aviso, setAviso] = useState("");
 
 
@@ -61,6 +66,8 @@ function App() {
 
     function alExpirar() {
       setAccessToken("");
+      setPerfil(null);
+      setVerPerfil(false);
       setLogin("");
       setAviso("Tu sesión expiró. Inicia sesión de nuevo.");
     }
@@ -82,7 +89,8 @@ function App() {
     await cerrarSesion();
 
     setAccessToken("");
-    setIniciales("");
+    setPerfil(null);
+    setVerPerfil(false);
     setAviso("");
     setLogin("");
   }
@@ -106,19 +114,35 @@ function App() {
   // TIPO DE USUARIO
   // ==========================================================
 
-  function handleConnect(rol: string, iniciales: string) {
+  function handleConnect(usuario: UsuarioActual) {
 
-    setIniciales(iniciales);
+    setPerfil(usuario);
 
-    setLogin(rol);
+    setLogin(usuario.rol);
   }
 
 
+  // ==========================================================
+  // PERFIL Y MONEDA
+  // ==========================================================
+
+  function abrirPerfil(moneda = false) {
+    setEnfocarMoneda(moneda);
+    setVerPerfil(true);
+  }
+
+  const contextoMoneda = {
+    moneda: perfil?.moneda ?? "USD",
+    abrirConfiguracion: () => abrirPerfil(true),
+  };
+
+
   return (
-    <>
+    <MonedaContext.Provider value={contextoMoneda}>
 
       <GeneralHeader
-        iniciales={iniciales}
+        perfil={perfil}
+        onPerfil={() => abrirPerfil()}
         onLogout={handleLogout}
       />
 
@@ -163,7 +187,19 @@ function App() {
             CLIENTE
         ================================================== */}
 
-        {login === "cliente" && (
+        {perfil && login !== "" && verPerfil && (
+          <Perfil
+            perfil={perfil}
+            accessToken={accessToken}
+            onRefreshToken={setAccessToken}
+            onGuardado={setPerfil}
+            onVolver={() => setVerPerfil(false)}
+            enfocarMoneda={enfocarMoneda}
+          />
+        )}
+
+
+        {login === "cliente" && !verPerfil && (
           <ViajesClientes
             accessToken={accessToken}
             onRefreshToken={setAccessToken}
@@ -175,7 +211,7 @@ function App() {
             ADMIN
         ================================================== */}
 
-        {login === "admin" && (
+        {login === "admin" && !verPerfil && (
           <ViajesAdmin />
         )}
 
@@ -184,7 +220,7 @@ function App() {
             STAFF
         ================================================== */}
 
-        {login === "staff" && (
+        {login === "staff" && !verPerfil && (
           <ViajesStaff />
         )}
 
@@ -192,7 +228,7 @@ function App() {
 
       <GeneralFooter />
 
-    </>
+    </MonedaContext.Provider>
   );
 }
 
