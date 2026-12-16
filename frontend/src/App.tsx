@@ -25,6 +25,7 @@ function App() {
     obtenerRefreshGuardado() ? "restaurando" : ""
   );
   const [accessToken, setAccessToken] = useState("");
+  const [iniciales, setIniciales] = useState("");
   const [aviso, setAviso] = useState("");
 
 
@@ -81,6 +82,7 @@ function App() {
     await cerrarSesion();
 
     setAccessToken("");
+    setIniciales("");
     setAviso("");
     setLogin("");
   }
@@ -104,7 +106,9 @@ function App() {
   // TIPO DE USUARIO
   // ==========================================================
 
-  function handleConnect(rol: string) {
+  function handleConnect(rol: string, iniciales: string) {
+
+    setIniciales(iniciales);
 
     setLogin(rol);
   }
@@ -113,7 +117,10 @@ function App() {
   return (
     <>
 
-      <GeneralHeader />
+      <GeneralHeader
+        iniciales={iniciales}
+        onLogout={handleLogout}
+      />
 
       <main>
 
@@ -179,14 +186,6 @@ function App() {
 
         {login === "staff" && (
           <ViajesStaff />
-        )}
-
-        {login !== "" && login !== "restaurando" && (
-          <p className="cerrar-sesion">
-            <button type="button" onClick={handleLogout}>
-              Cerrar sesión
-            </button>
-          </p>
         )}
 
       </main>

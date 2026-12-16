@@ -10,7 +10,7 @@ interface TipoUsuarioProps {
 
   accessToken: string;
 
-  onConnect: (rol: string) => void;
+  onConnect: (rol: string, iniciales: string) => void;
 
   onRefreshToken: (
     accessToken: string
@@ -33,12 +33,12 @@ export default function TipoUsuario({
 
       try {
 
-        const rol = await conectarTipoUsuario(
+        const usuario = await conectarTipoUsuario(
           accessToken,
           onRefreshToken
         );
 
-        onConnect(rol);
+        onConnect(usuario.rol, usuario.iniciales);
 
       } catch (error) {
 

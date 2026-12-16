@@ -11,7 +11,7 @@ from rest_framework.test import APITestCase
 
 from .bootstrap import crear_administrador_inicial
 from .models import Envio, Producto, StaffViaje, Tarifa, User, Viaje
-from .services import calcular_monto_envio
+from .services import calcular_monto_envio, recalcular_envio
 
 
 class DatosBase:
@@ -376,3 +376,30 @@ class HojaDeCalculoTest(APITestCase):
         self.assertNotIn("ganancia", filas[0])
         self.assertNotIn("gastos_empresa", filas[0])
         self.assertIn("monto_total_lps", filas[0])
+
+
+class DatosParaLaPantallaTest(DatosBase, APITestCase):
+
+    def test_precio_sin_fees(self):
+        recalcular_envio(self.envio_ana)
+        self.client.force_authenticate(self.ana)
+        fila = self.client.get("/api/envios/").json()[0]
+        # 5 lb x $10 + $5 de extra: el extra se muestra como fee
+        self.assertEqual(fila["subtotal"], "50.00")
+        self.assertEqual(fila["fee_total"], "5.00")
+        self.assertEqual(fila["monto_total"], "55.00")
+
+    def test_las_seis_etapas_del_envio(self):
+        etapas = [valor for valor, _ in Envio.EstadoEntrega.choices]
+        self.assertEqual(
+            etapas,
+            ["PENDIENTE", "EMPACANDO", "ENVIADO", "RECIBIDO", "ENTREGANDO", "ENTREGADO"],
+        )
+
+    def test_iniciales_del_usuario(self):
+        self.client.force_authenticate(self.ana)
+        self.assertEqual(self.client.get("/api/usuario/").json()["iniciales"], "AN")
+
+        self.ana.first_name, self.ana.last_name = "Ana", "Gómez"
+        self.ana.save()
+        self.assertEqual(self.client.get("/api/usuario/").json()["iniciales"], "AG")

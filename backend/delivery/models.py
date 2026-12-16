@@ -301,9 +301,12 @@ class Envio(models.Model):
     # --------------------------------------------------------
 
     class EstadoEntrega(models.TextChoices):
-        PENDIENTE = "PENDIENTE", "Pendiente"
-        ENVIADO = "ENVIADO", "Enviado"
-        RECIBIDO = "RECIBIDO", "Recibido"
+        # El orden de esta lista es el de las etapas del envío.
+        PENDIENTE = "PENDIENTE", "Pedido recibido"
+        EMPACANDO = "EMPACANDO", "Empacando en USA"
+        ENVIADO = "ENVIADO", "Enviando a Honduras"
+        RECIBIDO = "RECIBIDO", "Recibido en Honduras"
+        ENTREGANDO = "ENTREGANDO", "Entregando"
         ENTREGADO = "ENTREGADO", "Entregado"
 
     # --------------------------------------------------------
@@ -467,6 +470,23 @@ class Envio(models.Model):
 
     def __str__(self):
         return f"{self.sku} - {self.producto.nombre}"
+
+    @property
+    def fee_total(self):
+        """
+        Lo que se cobra aparte del precio del artículo:
+        fees de tarjeta y de cuenta premium, más el extra.
+        """
+
+        return self.fee_tarjeta + self.fee_cuenta_premium + self.extra_fee
+
+    @property
+    def subtotal(self):
+        """
+        Precio del artículo, sin fees.
+        """
+
+        return self.monto_total - self.fee_total
 
     @property
     def costos(self):

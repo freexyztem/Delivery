@@ -224,6 +224,18 @@ class EnvioSerializer(CamposSoloAdminMixin, serializers.ModelSerializer):
 
     monto_total_lps = serializers.SerializerMethodField()
 
+    fee_total = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        read_only=True,
+    )
+
+    subtotal = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        read_only=True,
+    )
+
     ganancia = serializers.DecimalField(
         max_digits=12,
         decimal_places=2,
@@ -254,6 +266,8 @@ class EnvioSerializer(CamposSoloAdminMixin, serializers.ModelSerializer):
             "precio_fijo",
             "estado_entrega",
             "estado_pago",
+            "subtotal",
+            "fee_total",
             "monto_total",
             "monto_total_lps",
             "ganancia",

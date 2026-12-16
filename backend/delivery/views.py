@@ -273,10 +273,18 @@ class UsuarioActualView(APIView):
 
             rol = "cliente"
 
+        # Iniciales para el avatar: nombre y apellido, o el usuario.
+        iniciales = (
+            f"{usuario.first_name[:1]}{usuario.last_name[:1]}"
+            if usuario.first_name and usuario.last_name
+            else usuario.username[:2]
+        ).upper()
+
         return Response(
             {
                 "id": usuario.id,
                 "username": usuario.username,
+                "iniciales": iniciales,
                 "rol": rol,
             }
         )

@@ -12,6 +12,88 @@ import Cargando from "./Cargando";
 
 
 // ============================================================
+// ETAPAS DEL ENVÍO
+// ============================================================
+//
+// El orden es el del progreso: cada punto lleno es una etapa
+// completada. Debe coincidir con Envio.EstadoEntrega del backend.
+
+const ETAPAS = [
+  { estado: "PENDIENTE", texto: "pedido recibido" },
+  { estado: "EMPACANDO", texto: "empacando en USA" },
+  { estado: "ENVIADO", texto: "enviando a Honduras" },
+  { estado: "RECIBIDO", texto: "recibido en Honduras" },
+  { estado: "ENTREGANDO", texto: "entregando" },
+  { estado: "ENTREGADO", texto: "Entregado!" },
+];
+
+
+function etapaDe(estado: string) {
+
+  const indice = ETAPAS.findIndex((etapa) => etapa.estado === estado);
+
+  return indice === -1 ? 0 : indice;
+}
+
+
+// ============================================================
+// FORMATOS
+// ============================================================
+
+const MESES = [
+  "JAN", "FEB", "MAR", "APR", "MAY", "JUN",
+  "JUL", "AUG", "SEP", "OCT", "NOV", "DEC",
+];
+
+
+// "2026-09-28" -> "SEP/28/2026" (sin pasar por zonas horarias)
+function formatearFecha(fecha: string) {
+
+  const [anio, mes, dia] = fecha.split("-");
+
+  return `${MESES[Number(mes) - 1]}/${dia}/${anio}`;
+}
+
+
+function dinero(valor: number | string) {
+
+  return Number(valor).toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+}
+
+
+function libras(peso: string) {
+
+  return String(Number(Number(peso).toFixed(2)));
+}
+
+
+// ============================================================
+// PROGRESO (los puntos)
+// ============================================================
+
+function Progreso({ etapa }: { etapa: number }) {
+
+  return (
+    <span
+      className="progreso"
+      role="img"
+      aria-label={`Etapa ${etapa + 1} de ${ETAPAS.length}`}
+    >
+      {ETAPAS.map((_, indice) => (
+        <span
+          key={indice}
+          className={indice <= etapa ? "punto lleno" : "punto"}
+        />
+      ))}
+    </span>
+  );
+}
+
+
+// ============================================================
 // PROPS
 // ============================================================
 
@@ -40,6 +122,11 @@ function ViajesClientes({
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
 
+  // Viajes abiertos por el usuario. Si no ha tocado ninguno,
+  // se muestra abierto el más reciente.
+  const [abiertos, setAbiertos] = useState<Record<number, boolean>>({});
+  const [avisoMas, setAvisoMas] = useState<number | null>(null);
+
 
   // ==========================================================
   // CARGAR LOS TRES ENDPOINTS
@@ -54,44 +141,29 @@ function ViajesClientes({
         setCargando(true);
         setError("");
 
-
         const [
           enviosData,
           viajesData,
           productosData,
         ] = await Promise.all([
 
-          obtenerEnvios(
-            accessToken,
-            onRefreshToken
-          ),
+          obtenerEnvios(accessToken, onRefreshToken),
 
-          obtenerViajes(
-            accessToken,
-            onRefreshToken
-          ),
+          obtenerViajes(accessToken, onRefreshToken),
 
-          obtenerProductos(
-            accessToken,
-            onRefreshToken
-          ),
+          obtenerProductos(accessToken, onRefreshToken),
 
         ]);
-
 
         setEnvios(enviosData);
         setViajes(viajesData);
         setProductos(productosData);
 
-
       } catch (error) {
 
         console.error(error);
 
-        setError(
-          "No se pudieron cargar los datos."
-        );
-
+        setError("No se pudieron cargar los datos.");
 
       } finally {
 
@@ -100,7 +172,6 @@ function ViajesClientes({
       }
 
     }
-
 
     if (accessToken) {
       cargarDatos();
@@ -113,234 +184,201 @@ function ViajesClientes({
 
 
   // ==========================================================
-  // ESTADO DE CARGA
+  // CARGA Y ERROR
   // ==========================================================
 
   if (cargando) {
 
     return (
-
       <section>
-
         <Cargando mensaje="Cargando tus viajes..." />
-
       </section>
-
     );
 
   }
-
-
-  // ==========================================================
-  // ESTADO DE ERROR
-  // ==========================================================
 
   if (error) {
 
     return (
-
       <section>
-
-        <p>
+        <p className="error" role="alert">
           {error}
         </p>
-
       </section>
-
     );
 
   }
 
 
   // ==========================================================
-  // AGRUPAR LOS ENVÍOS POR VIAJE
+  // VIAJES CON SUS ENVÍOS, DEL MÁS RECIENTE AL MÁS ANTIGUO
   // ==========================================================
 
-  const enviosPorViaje = envios.reduce(
-    (
-      grupos: Record<number, Envio[]>,
-      envio
-    ) => {
-
-      if (!grupos[envio.viaje]) {
-
-        grupos[envio.viaje] = [];
-
-      }
-
-      grupos[envio.viaje].push(envio);
-
-      return grupos;
-
-    },
-    {}
-  );
+  const grupos = viajes
+    .map((viaje) => ({
+      viaje,
+      envios: envios.filter((envio) => envio.viaje === viaje.id),
+    }))
+    .filter((grupo) => grupo.envios.length > 0)
+    .sort((a, b) => b.viaje.fecha.localeCompare(a.viaje.fecha));
 
 
-  // ==========================================================
-  // MOSTRAR VIAJES
-  // ==========================================================
+  function estaAbierto(viajeId: number, indice: number) {
+
+    return abiertos[viajeId] ?? indice === 0;
+  }
+
 
   return (
 
-    <section>
+    <section className="viajes-cliente">
 
-      <h1>
-        Mis viajes
+      <h1 className="titulo-viajes">
+        <span>Viajes</span>
+        <strong>Honduras</strong>
       </h1>
 
 
-      {Object.entries(enviosPorViaje).map(
-        ([viajeId, enviosDelViaje]) => {
-
-          const viaje = viajes.find(
-            (viaje) =>
-              viaje.id === Number(viajeId)
-          );
+      {grupos.length === 0 && (
+        <p className="vacio">
+          Todavía no tienes envíos.
+        </p>
+      )}
 
 
-          // Si por alguna razón el viaje
-          // no existe en /viajes/, no mostramos
-          // este grupo.
+      {grupos.map(({ viaje, envios: enviosDelViaje }, indice) => {
 
-          if (!viaje) {
+        const abierto = estaAbierto(viaje.id, indice);
 
-            return null;
+        // Azul mientras algún envío siga en camino.
+        const activo = enviosDelViaje.some(
+          (envio) => envio.estado_entrega !== "ENTREGADO"
+        );
 
-          }
+        const total = enviosDelViaje.reduce(
+          (suma, envio) => suma + Number(envio.monto_total),
+          0
+        );
 
+        const clase = [
+          "tarjeta-viaje",
+          activo ? "activo" : "completado",
+          abierto ? "abierto" : "cerrado",
+        ].join(" ");
 
-          return (
+        return (
 
-            <article
-              key={viaje.id}
-              className="viaje"
-            >
+          <article key={viaje.id} className={clase}>
 
-              {/* ==========================================
-                  INFORMACIÓN DEL VIAJE
-              ========================================== */}
+            <div className="viaje-cabecera">
 
-              <header>
+              <button
+                type="button"
+                className="viaje-titulo"
+                aria-expanded={abierto}
+                onClick={() =>
+                  setAbiertos({ ...abiertos, [viaje.id]: !abierto })
+                }
+              >
+                <span className="viaje-fecha">
+                  {formatearFecha(viaje.fecha)}
+                </span>
 
-                <h2>
-                  {viaje.nombre}
-                </h2>
+                {abierto && (
+                  <span className="viaje-total">
+                    $ {dinero(total)}
+                  </span>
+                )}
+              </button>
 
-                <p>
-                  Fecha: {viaje.fecha}
-                </p>
+              {abierto && activo && (
+                <button
+                  type="button"
+                  className="boton-mas"
+                  aria-label="Añadir un pedido a este viaje"
+                  onClick={() => setAvisoMas(viaje.id)}
+                >
+                  +
+                </button>
+              )}
 
-              </header>
-
-
-              {/* ==========================================
-                  ENVÍOS DEL VIAJE
-              ========================================== */}
-
-              <div className="envios">
-
-                {enviosDelViaje.map(
-                  (envio) => {
-
-                    const producto =
-                      productos.find(
-                        (producto) =>
-                          producto.id ===
-                          envio.producto
-                      );
-
-
-                    if (!producto) {
-
-                      return null;
-
-                    }
-
-
-                    return (
-
-                      <article
-                        key={envio.id}
-                        className="producto"
-                      >
-
-                        {/* ==========================
-                            PRODUCTO
-                        ========================== */}
-
-                        <h3>
-                          {producto.nombre}
-                        </h3>
+            </div>
 
 
-                        <p>
-                          Categoría:{" "}
-                          {producto.categoria}
-                        </p>
+            {abierto && avisoMas === viaje.id && (
+              <p className="aviso-mas" role="status">
+                Pronto podrás añadir pedidos desde aquí.
+              </p>
+            )}
 
 
-                        {producto.descripcion && (
+            {abierto && (
 
-                          <p>
-                            {producto.descripcion}
-                          </p>
+              <ul className="lista-envios">
 
+                {enviosDelViaje.map((envio) => {
+
+                  const producto = productos.find(
+                    (producto) => producto.id === envio.producto
+                  );
+
+                  const etapa = etapaDe(envio.estado_entrega);
+
+                  return (
+
+                    <li key={envio.id} className="envio">
+
+                      {/* Espacio para la foto del producto */}
+                      <span className="envio-foto" aria-hidden="true" />
+
+                      <div className="envio-detalle">
+
+                        <span className="envio-nombre">
+                          {producto?.nombre ?? "Pedido"}
+                        </span>
+
+                        <span className="envio-estado">
+                          {ETAPAS[etapa].texto}
+                        </span>
+
+                        <Progreso etapa={etapa} />
+
+                      </div>
+
+                      <div className="envio-precio">
+
+                        <span className="envio-peso">
+                          {libras(envio.peso)}
+                          <small> lb</small>
+                        </span>
+
+                        <span className="envio-monto">
+                          $ {dinero(envio.subtotal)} <small>USD</small>
+                        </span>
+
+                        {Number(envio.fee_total) > 0 && (
+                          <span className="envio-fee">
+                            + $ {dinero(envio.fee_total)} USD Fee
+                          </span>
                         )}
 
+                      </div>
 
-                        {/* ==========================
-                            INFORMACIÓN DEL ENVÍO
-                        ========================== */}
+                    </li>
 
-                        <p>
-                          SKU: {envio.sku}
-                        </p>
+                  );
 
+                })}
 
-                        <p>
-                          Peso: {envio.peso} lb
-                        </p>
+              </ul>
 
+            )}
 
-                        <p>
-                          Estado de entrega:{" "}
-                          {envio.estado_entrega}
-                        </p>
+          </article>
 
+        );
 
-                        <p>
-                          Estado de pago:{" "}
-                          {envio.estado_pago}
-                        </p>
-
-
-                        <p>
-                          Total: $
-                          {envio.monto_total}
-                        </p>
-
-
-                        <p>
-                          Pagado: $
-                          {envio.monto_pagado}
-                        </p>
-
-                      </article>
-
-                    );
-
-                  }
-                )}
-
-              </div>
-
-            </article>
-
-          );
-
-        }
-      )}
+      })}
 
     </section>
 

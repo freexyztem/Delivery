@@ -16,10 +16,16 @@ export interface Envio {
   tarifa: number;
   gastos_empresa: string;
   extra_fee: string;
+  costo_compra: string;
+  fee_tarjeta: string;
+  fee_cuenta_premium: string;
   precio_fijo: string;
   estado_entrega: string;
   estado_pago: string;
+  subtotal: string;
+  fee_total: string;
   monto_total: string;
+  monto_total_lps: string;
   monto_pagado: string;
   creado_en: string;
   actualizado_en: string;
@@ -29,6 +35,7 @@ export interface Viaje {
   id: number;
   nombre: string;
   fecha: string;
+  tipo_cambio_lps: string;
   creado_en: string;
 }
 
@@ -38,7 +45,15 @@ export interface Producto {
   cliente: number;
   descripcion: string;
   categoria: string;
+  cantidad_items: number;
   creado_en: string;
+}
+
+export interface UsuarioActual {
+  id: number;
+  username: string;
+  iniciales: string;
+  rol: string;
 }
 
 
@@ -237,7 +252,7 @@ export async function fetchWithAuth(
 export async function conectarTipoUsuario(
   accessToken: string,
   onRefreshToken: (accessToken: string) => void
-): Promise<string> {
+): Promise<UsuarioActual> {
 
   const response = await fetchWithAuth(
     `${API_URL}usuario/`,
@@ -249,9 +264,7 @@ export async function conectarTipoUsuario(
     throw new Error("No se pudo obtener el tipo de usuario");
   }
 
-  const data = await response.json();
-
-  return data.rol;
+  return response.json();
 }
 
 
