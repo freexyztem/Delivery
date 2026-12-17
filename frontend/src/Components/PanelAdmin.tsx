@@ -23,6 +23,7 @@ import AdminMensajes from "./AdminMensajes";
 import AdminProductos from "./AdminProductos";
 import AdminUsuarios from "./AdminUsuarios";
 import AdminViajes from "./AdminViajes";
+import IconoPestana from "./IconoPestana";
 import Cargando from "./Cargando";
 
 
@@ -192,8 +193,8 @@ export default function PanelAdmin({
 
   const pendientes = envios.filter((e) => !e.aprobado).length;
 
-  const pestanas: { id: Pestana; texto: string }[] = [
-    { id: "productos", texto: pendientes ? `Productos (${pendientes})` : "Productos" },
+  const pestanas: { id: Pestana; texto: string; aviso?: number }[] = [
+    { id: "productos", texto: "Productos", aviso: pendientes },
     { id: "viajes", texto: "Viajes" },
     { id: "mensajes", texto: "Mensajes" },
     { id: "usuarios", texto: "Usuarios" },
@@ -208,17 +209,20 @@ export default function PanelAdmin({
         <strong>Administrador</strong>
       </h1>
 
-      <div className="pestanas" role="tablist">
+      <div className="pestanas pestanas-iconos" role="tablist">
         {pestanas.map((p) => (
           <button
             key={p.id}
             type="button"
             role="tab"
             aria-selected={pestana === p.id}
-            className={pestana === p.id ? "pestana activa" : "pestana"}
+            aria-label={p.aviso ? `${p.texto} (${p.aviso} por aprobar)` : p.texto}
+            title={p.texto}
+            className={pestana === p.id ? "pestana pestana-icono activa" : "pestana pestana-icono"}
             onClick={() => setPestana(p.id)}
           >
-            {p.texto}
+            <IconoPestana tipo={p.id} />
+            {p.aviso ? <span className="aviso-pestana">{p.aviso}</span> : null}
           </button>
         ))}
       </div>

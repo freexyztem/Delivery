@@ -1129,3 +1129,39 @@ form.editar-usuario div,
   font-weight: 700;
   text-align: center;
 }
+
+/* ---- Pestañas del administrador: 4 botones con icono en una línea ---- */
+.pestanas.pestanas-iconos {
+  flex-wrap: nowrap;
+  overflow: visible;
+  gap: 10px;
+}
+.pestana.pestana-icono {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 60px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+}
+.aviso-pestana {
+  position: absolute;
+  top: 6px;
+  right: 10px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--color-principal);
+  color: #fff;
+  font-size: 12px;
+  line-height: 20px;
+  text-align: center;
+  box-shadow: 0 0 0 2px var(--tarjeta-clara);
+}
+.pestana.activa .aviso-pestana {
+  background: #fff;
+  color: var(--color-principal);
+  box-shadow: 0 0 0 2px var(--color-principal);
+}
