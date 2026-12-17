@@ -183,6 +183,7 @@ class ViajeSerializer(CamposSoloAdminMixin, serializers.ModelSerializer):
         "gastos_totales",
         "fees_totales",
         "ganancia",
+        "tarifa",
     )
 
     fees_totales = serializers.DecimalField(
@@ -225,6 +226,7 @@ class ViajeSerializer(CamposSoloAdminMixin, serializers.ModelSerializer):
             "nombre",
             "fecha",
             "tipo_cambio_lps",
+            "tarifa",
             "creado_en",
             "peso_total",
             "ingresos_totales",
@@ -244,6 +246,11 @@ class ViajeSerializer(CamposSoloAdminMixin, serializers.ModelSerializer):
             "cantidad_envios",
             "ganancia",
         ]
+
+    def validate_tarifa(self, tarifa):
+        if tarifa is not None and not tarifa.activa:
+            raise serializers.ValidationError("La tarifa está inactiva.")
+        return tarifa
 
     def validate_tipo_cambio_lps(self, valor):
         if valor <= 0:
@@ -471,6 +478,13 @@ class EnvioSerializer(CamposSoloAdminMixin, serializers.ModelSerializer):
                     {"peso": "Para aprobar indica el peso o el precio."}
                 )
 
+            tarifa = attrs.get("tarifa", self.instance.tarifa if self.instance else None)
+            categoria = self.instance.producto.categoria if self.instance else None
+            if tarifa is None and categoria == "REGULAR":
+                raise serializers.ValidationError(
+                    {"tarifa": "Elige la tarifa para aprobar el producto."}
+                )
+
         return attrs
 
     def create(self, validated_data):
@@ -640,6 +654,10 @@ class SolicitudProductoSerializer(serializers.Serializer):
     cliente = serializers.PrimaryKeyRelatedField(
         queryset=User.objects.all(), required=False
     )
+    # Solo el administrador la puede elegir; si no, se usa la del viaje.
+    tarifa = serializers.PrimaryKeyRelatedField(
+        queryset=Tarifa.objects.all(), required=False
+    )
 
     def validate_nombre(self, valor):
         valor = valor.strip()
@@ -683,14 +701,28 @@ class SolicitudProductoSerializer(serializers.Serializer):
                 {"viaje": "Solo puedes añadir productos al viaje actual."}
             )
 
-        tarifa = cliente.ultima_tarifa
-        if tarifa is None or not tarifa.activa:
-            tarifa = Tarifa.objects.filter(activa=True).order_by("id").first()
+        elegida = attrs.get("tarifa")
+
+        if elegida is not None and not usuario.is_superuser:
+            raise serializers.ValidationError(
+                {"tarifa": "Solo el administrador puede elegir la tarifa."}
+            )
+
+        # Prioridad: la elegida > la del viaje > la última del cliente
+        # > la primera tarifa activa.
+        candidatas = [elegida, viaje.tarifa, cliente.ultima_tarifa]
+        tarifa = next((t for t in candidatas if t is not None and t.activa), None)
 
         if tarifa is None:
+            tarifa = Tarifa.objects.filter(activa=True).order_by("id").first()
+
+        if elegida is not None and not elegida.activa:
             raise serializers.ValidationError(
-                "No hay tarifas configuradas. Avisa al administrador."
+                {"tarifa": "La tarifa elegida está inactiva."}
             )
+
+        # Sin tarifas configuradas el producto se crea igual; el
+        # administrador fija la tarifa al aprobarlo.
 
         attrs.update(cliente=cliente, viaje=viaje, tarifa=tarifa)
 
@@ -717,6 +749,12 @@ class SolicitudProductoSerializer(serializers.Serializer):
         )
 
         recalcular_envio(envio)
+
+        # Se recuerda para sugerirla la próxima vez.
+        cliente = datos["cliente"]
+        if datos["tarifa"] and cliente.ultima_tarifa_id != datos["tarifa"].id:
+            cliente.ultima_tarifa = datos["tarifa"]
+            cliente.save(update_fields=["ultima_tarifa"])
 
         return envio
 

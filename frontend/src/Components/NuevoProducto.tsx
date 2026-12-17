@@ -4,6 +4,7 @@ import {
   ErrorDeValidacion,
   solicitarProducto,
   type Envio,
+  type Tarifa,
   type Usuario,
   type Viaje,
 } from "../Services/api";
@@ -22,6 +23,7 @@ interface NuevoProductoProps {
   // Solo el administrador: elige cliente y viaje.
   clientes?: Usuario[];
   viajes?: Viaje[];
+  tarifas?: Tarifa[];
 }
 
 
@@ -32,6 +34,7 @@ export default function NuevoProducto({
   onCancelar,
   clientes,
   viajes,
+  tarifas = [],
 }: NuevoProductoProps) {
 
   const esAdmin = clientes !== undefined;
@@ -46,6 +49,18 @@ export default function NuevoProducto({
   const [descripcion, setDescripcion] = useState("");
   const [cliente, setCliente] = useState("");
   const [viaje, setViaje] = useState(viajeActual ? String(viajeActual.id) : "");
+
+  // Tarifa que el administrador cambió a mano ("" = la sugerida).
+  const [tarifaElegida, setTarifaElegida] = useState("");
+
+  // Sugerida: la del viaje, si no la última del cliente, si no la primera activa.
+  const activas = tarifas.filter((t) => t.activa);
+  const delViaje = viajes?.find((v) => String(v.id) === viaje)?.tarifa;
+  const delCliente = clientes?.find((u) => String(u.id) === cliente)?.ultima_tarifa;
+  const sugerida =
+    [delViaje, delCliente].find((id) => id && activas.some((t) => t.id === id)) ??
+    activas[0]?.id;
+  const tarifa = tarifaElegida || (sugerida ? String(sugerida) : "");
 
   const [errores, setErrores] = useState<Record<string, string>>({});
   const [enviando, setEnviando] = useState(false);
@@ -77,7 +92,11 @@ export default function NuevoProducto({
           rubro,
           cantidad_items: Number(cantidad) || 1,
           descripcion: descripcion.trim(),
-          ...(esAdmin ? { cliente: Number(cliente), viaje: Number(viaje) } : {}),
+          ...(esAdmin ? {
+                cliente: Number(cliente),
+                viaje: Number(viaje),
+                ...(tarifa ? { tarifa: Number(tarifa) } : {}),
+              } : {}),
         })
       );
 
@@ -138,6 +157,28 @@ export default function NuevoProducto({
                   </option>
                 ))}
             </select>
+          </div>
+
+          <div className="campo">
+            <label htmlFor="np-tarifa">Tarifa</label>
+            <select
+              id="np-tarifa"
+              value={tarifa}
+              onChange={(e) => setTarifaElegida(e.target.value)}
+            >
+              {activas.length === 0 && (
+                <option value="">Sin tarifas (créala en Viajes)</option>
+              )}
+              {activas.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.nombre} · ${Number(t.precio_por_libra)}/lb
+                </option>
+              ))}
+            </select>
+            <p className="ayuda">
+              Se propone la del viaje; puedes cambiarla antes de añadir.
+            </p>
+            {errores.tarifa && <p className="error">{errores.tarifa}</p>}
           </div>
         </>
       )}

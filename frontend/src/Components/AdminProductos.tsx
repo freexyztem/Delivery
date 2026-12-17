@@ -62,7 +62,7 @@ function FormularioPrecio({
 
   const [peso, setPeso] = useState(Number(envio.peso) ? String(Number(envio.peso)) : "");
   const [fijo, setFijo] = useState(Number(envio.precio_fijo) ? String(Number(envio.precio_fijo)) : "");
-  const [tarifa, setTarifa] = useState(String(envio.tarifa));
+  const [tarifa, setTarifa] = useState(envio.tarifa ? String(envio.tarifa) : "");
   const [compra, setCompra] = useState(Number(envio.costo_compra) ? String(Number(envio.costo_compra)) : "");
   const [tarjeta, setTarjeta] = useState(Number(envio.fee_tarjeta) ? String(Number(envio.fee_tarjeta)) : "");
   const [premium, setPremium] = useState(Number(envio.fee_cuenta_premium) ? String(Number(envio.fee_cuenta_premium)) : "");
@@ -85,7 +85,7 @@ function FormularioPrecio({
     onGuardar({
       peso: numero(peso),
       precio_fijo: precioFijo ? numero(fijo) : "0",
-      tarifa: Number(tarifa),
+      ...(tarifa ? { tarifa: Number(tarifa) } : {}),
       costo_compra: numero(compra),
       fee_tarjeta: numero(tarjeta),
       fee_cuenta_premium: numero(premium),
@@ -142,6 +142,7 @@ function FormularioPrecio({
                 value={tarifa}
                 onChange={(e) => setTarifa(e.target.value)}
               >
+                {!tarifa && <option value="">Elige la tarifa…</option>}
                 {tarifas
                   .filter((t) => t.activa || String(t.id) === tarifa)
                   .map((t) => (
@@ -246,6 +247,7 @@ export default function AdminProductos({
           onRefreshToken={onRefreshToken}
           clientes={usuarios}
           viajes={viajes}
+          tarifas={tarifas}
           onCancelar={() => setAnadiendo(false)}
           onCreado={() => {
             setAnadiendo(false);

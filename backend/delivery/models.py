@@ -106,6 +106,16 @@ class Viaje(models.Model):
         default=Decimal("27.1000"),
     )
 
+    # Tarifa por defecto de los productos que se añadan a este viaje.
+    # Cada envío guarda la suya, que se puede cambiar al crearlo.
+    tarifa = models.ForeignKey(
+        "Tarifa",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="viajes",
+    )
+
     creado_en = models.DateTimeField(
         auto_now_add=True,
     )
@@ -395,10 +405,13 @@ class Envio(models.Model):
         related_name="envios",
     )
 
+    # Puede faltar si aún no hay tarifas; hay que fijarla antes de aprobar.
     tarifa = models.ForeignKey(
         Tarifa,
         on_delete=models.PROTECT,
         related_name="envios",
+        null=True,
+        blank=True,
     )
 
     # --------------------------------------------------------

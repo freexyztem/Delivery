@@ -201,6 +201,8 @@ export default function PanelAdmin({
           usuarios={usuarios}
           asignaciones={asignaciones}
           gastos={gastos}
+          tarifas={tarifas}
+          onTarifa={(t) => setTarifas([...tarifas, t])}
           onViaje={(v) =>
             setViajes(
               viajes.some((x) => x.id === v.id)

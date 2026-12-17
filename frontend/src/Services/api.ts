@@ -15,7 +15,7 @@ export interface Envio {
   sku: string;
   qr_token: string;
   peso: string;
-  tarifa: number;
+  tarifa: number | null;
   gastos_empresa: string;
   extra_fee: string;
   costo_compra: string;
@@ -41,6 +41,7 @@ export interface Viaje {
   tipo_cambio_lps: string;
   creado_en: string;
   // Solo las ve el administrador.
+  tarifa?: number | null;
   peso_total?: string;
   ingresos_totales?: string;
   gastos_totales?: string;
@@ -435,6 +436,7 @@ export interface Usuario {
   email: string;
   telefono: string;
   is_active: boolean;
+  ultima_tarifa?: number | null;
   iniciales: string;
   rol: "admin" | "staff" | "cliente";
 }
@@ -572,7 +574,14 @@ export interface DatosNuevoProducto {
   // Solo el administrador los indica.
   cliente?: number;
   viaje?: number;
+  tarifa?: number;
 }
+
+export const crearTarifa = (
+  t: string,
+  r: OnRefresh,
+  datos: { nombre: string; precio_por_libra: string }
+) => pedir<Tarifa>("tarifas/", t, r, { method: "POST", datos });
 
 export const obtenerTarifas = (t: string, r: OnRefresh) =>
   pedir<Tarifa[]>("tarifas/", t, r);
@@ -581,6 +590,7 @@ export interface DatosViaje {
   fecha: string;
   nombre: string;
   tipo_cambio_lps: string;
+  tarifa?: number | null;
 }
 
 export const crearViaje = (t: string, r: OnRefresh, datos: DatosViaje) =>

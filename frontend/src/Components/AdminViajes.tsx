@@ -5,6 +5,7 @@ import {
   actualizarViaje,
   asignarStaff,
   crearGasto,
+  crearTarifa,
   crearViaje,
   eliminarGasto,
   eliminarViaje,
@@ -12,6 +13,7 @@ import {
   quitarStaff,
   type AsignacionStaff,
   type GastoViaje,
+  type Tarifa,
   type Usuario,
   type Viaje,
 } from "../Services/api";
@@ -27,6 +29,8 @@ interface AdminViajesProps {
   usuarios: Usuario[];
   asignaciones: AsignacionStaff[];
   gastos: GastoViaje[];
+  tarifas: Tarifa[];
+  onTarifa: (tarifa: Tarifa) => void;
   onViaje: (viaje: Viaje) => void;
   onViajeEliminado: (id: number) => void;
   onAsignaciones: (asignaciones: AsignacionStaff[]) => void;
@@ -50,6 +54,7 @@ export default function AdminViajes(props: AdminViajesProps) {
   const [fecha, setFecha] = useState("");
   const [nombre, setNombre] = useState("");
   const [cambio, setCambio] = useState("27.1000");
+  const [tarifaNueva, setTarifaNueva] = useState("");
   const [error, setError] = useState("");
   const [enviando, setEnviando] = useState(false);
 
@@ -73,6 +78,7 @@ export default function AdminViajes(props: AdminViajesProps) {
           fecha,
           nombre: nombre.trim(),
           tipo_cambio_lps: cambio,
+          tarifa: tarifaNueva ? Number(tarifaNueva) : null,
         })
       );
 
@@ -144,6 +150,22 @@ export default function AdminViajes(props: AdminViajesProps) {
             />
           </div>
 
+          <div className="campo">
+            <label htmlFor="nv-tarifa">Tarifa por libra</label>
+            <select
+              id="nv-tarifa"
+              value={tarifaNueva}
+              onChange={(e) => setTarifaNueva(e.target.value)}
+            >
+              <option value="">Sin tarifa del viaje</option>
+              {props.tarifas.filter((t) => t.activa).map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.nombre} · ${Number(t.precio_por_libra)}/lb
+                </option>
+              ))}
+            </select>
+          </div>
+
           {error && <p className="error" role="alert">{error}</p>}
 
           <div className="acciones-form">
@@ -165,6 +187,13 @@ export default function AdminViajes(props: AdminViajesProps) {
         </form>
       )}
 
+      <GestionTarifas
+        accessToken={accessToken}
+        onRefreshToken={onRefreshToken}
+        tarifas={props.tarifas}
+        onTarifa={props.onTarifa}
+      />
+
       {ordenados.length === 0 && !formulario && (
         <p className="vacio">Aún no hay viajes. Crea el primero.</p>
       )}
@@ -185,6 +214,7 @@ function TarjetaViaje({
   usuarios,
   asignaciones,
   gastos,
+  tarifas,
   onViaje,
   onViajeEliminado,
   onAsignaciones,
@@ -199,6 +229,7 @@ function TarjetaViaje({
   const [fecha, setFecha] = useState(viaje.fecha);
   const [nombre, setNombre] = useState(viaje.nombre);
   const [cambio, setCambio] = useState(viaje.tipo_cambio_lps);
+  const [tarifa, setTarifa] = useState(viaje.tarifa ? String(viaje.tarifa) : "");
 
   const [persona, setPersona] = useState("");
   const [rol, setRol] = useState<string>(ROLES_STAFF[0].valor);
@@ -235,6 +266,7 @@ function TarjetaViaje({
           fecha,
           nombre: nombre.trim(),
           tipo_cambio_lps: cambio,
+          tarifa: tarifa ? Number(tarifa) : null,
         })
       );
       setEditando(false);
@@ -309,6 +341,15 @@ function TarjetaViaje({
       </h3>
 
       <dl className="resumen-viaje">
+        <div>
+          <dt>Tarifa</dt>
+          <dd>
+            {(() => {
+              const t = tarifas.find((x) => x.id === viaje.tarifa);
+              return t ? `${t.nombre} · $${Number(t.precio_por_libra)}/lb` : "Sin definir";
+            })()}
+          </dd>
+        </div>
         <div><dt>Peso</dt><dd>{viaje.peso_total ?? "0"} lb</dd></div>
         <div><dt>Productos</dt><dd>{viaje.cantidad_envios ?? 0}</dd></div>
         <div><dt>Ingresos</dt><dd>{dinero(viaje.ingresos_totales)}</dd></div>
@@ -346,6 +387,23 @@ function TarjetaViaje({
               value={cambio}
               onChange={(e) => setCambio(e.target.value)}
             />
+          </div>
+          <div className="campo">
+            <label htmlFor={`ev-tarifa-${viaje.id}`}>Tarifa por libra</label>
+            <select
+              id={`ev-tarifa-${viaje.id}`}
+              value={tarifa}
+              onChange={(e) => setTarifa(e.target.value)}
+            >
+              <option value="">Sin tarifa del viaje</option>
+              {tarifas
+                .filter((t) => t.activa || String(t.id) === tarifa)
+                .map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.nombre} · ${Number(t.precio_por_libra)}/lb
+                  </option>
+                ))}
+            </select>
           </div>
           <div className="acciones-form">
             <button type="button" className="boton-secundario" onClick={() => setEditando(false)}>
@@ -464,6 +522,107 @@ function TarjetaViaje({
           </button>
         )}
       </div>
+
+    </article>
+  );
+}
+
+
+function GestionTarifas({
+  accessToken,
+  onRefreshToken,
+  tarifas,
+  onTarifa,
+}: {
+  accessToken: string;
+  onRefreshToken: (accessToken: string) => void;
+  tarifas: Tarifa[];
+  onTarifa: (tarifa: Tarifa) => void;
+}) {
+
+  const [abierto, setAbierto] = useState(false);
+  const [nombre, setNombre] = useState("");
+  const [precio, setPrecio] = useState("");
+  const [error, setError] = useState("");
+
+  async function crear(evento: FormEvent) {
+
+    evento.preventDefault();
+    setError("");
+
+    if (!nombre.trim() || !precio) {
+      setError("Escribe el nombre y el precio por libra.");
+      return;
+    }
+
+    try {
+
+      onTarifa(
+        await crearTarifa(accessToken, onRefreshToken, {
+          nombre: nombre.trim(),
+          precio_por_libra: precio.replace(",", "."),
+        })
+      );
+
+      setNombre("");
+      setPrecio("");
+
+    } catch (e) {
+
+      setError(mensajeDe(e, "No se pudo crear la tarifa."));
+
+    }
+  }
+
+  return (
+    <article className="tarjeta-admin">
+
+      <button
+        type="button"
+        className="boton-secundario"
+        aria-expanded={abierto}
+        onClick={() => setAbierto(!abierto)}
+      >
+        Tarifas ({tarifas.length})
+      </button>
+
+      {abierto && (
+        <>
+          <ul>
+            {tarifas.map((t) => (
+              <li key={t.id} className="fila-admin">
+                <div className="fila-datos">
+                  <strong>{t.nombre}</strong>
+                  <span className="suave">
+                    ${Number(t.precio_por_libra)}/lb{t.activa ? "" : " · inactiva"}
+                  </span>
+                </div>
+              </li>
+            ))}
+          </ul>
+
+          <form className="asignar tarifa-nueva" onSubmit={crear} noValidate>
+            <input
+              aria-label="Nombre de la tarifa"
+              placeholder="Nombre (Regular…)"
+              value={nombre}
+              onChange={(e) => setNombre(e.target.value)}
+            />
+            <input
+              aria-label="Precio por libra (USD)"
+              placeholder="USD por libra"
+              inputMode="decimal"
+              value={precio}
+              onChange={(e) => setPrecio(e.target.value)}
+            />
+            <button type="submit" className="boton-principal pequeno">
+              Crear tarifa
+            </button>
+          </form>
+
+          {error && <p className="error" role="alert">{error}</p>}
+        </>
+      )}
 
     </article>
   );

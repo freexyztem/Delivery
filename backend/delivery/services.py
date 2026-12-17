@@ -9,7 +9,8 @@ def calcular_monto_envio(envio):
     producto = envio.producto
 
     if producto.categoria == "REGULAR":
-        total = envio.peso * envio.tarifa.precio_por_libra
+        precio = envio.tarifa.precio_por_libra if envio.tarifa else Decimal("0.00")
+        total = envio.peso * precio
 
     elif producto.categoria == "ELECTRONICO":
         total = envio.precio_fijo

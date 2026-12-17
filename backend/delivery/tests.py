@@ -750,10 +750,64 @@ class SolicitudProductoTest(DatosBase, APITestCase):
             with self.subTest(datos=datos):
                 self.assertEqual(self.pedir(self.ana, **datos).status_code, 400)
 
-    def test_sin_tarifas_no_se_puede(self):
+    def test_sin_tarifas_se_crea_y_se_exige_al_aprobar(self):
         Tarifa.objects.update(activa=False)
         respuesta = self.pedir(self.ana)
-        self.assertEqual(respuesta.status_code, 400)
+        self.assertEqual(respuesta.status_code, 201)
+        envio = Envio.objects.get(id=respuesta.data["id"])
+        self.assertIsNone(envio.tarifa)
+
+        self.client.force_authenticate(self.admin)
+        url = f"/api/envios/{envio.id}/"
+        r = self.client.patch(url, {"aprobado": True, "peso": "2"}, format="json")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("tarifa", r.data)
+
+        nueva = Tarifa.objects.create(nombre="Nueva", precio_por_libra=Decimal("8.00"))
+        r = self.client.patch(
+            url, {"aprobado": True, "peso": "2", "tarifa": nueva.id}, format="json"
+        )
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(Decimal(r.data["monto_total"]), Decimal("16.00"))
+
+    def test_la_tarifa_del_viaje_se_usa_por_defecto(self):
+        cara = Tarifa.objects.create(nombre="Cara", precio_por_libra=Decimal("15.00"))
+        self.viaje_luis.tarifa = cara
+        self.viaje_luis.save()
+        r = self.pedir(self.ana)
+        self.assertEqual(Envio.objects.get(id=r.data["id"]).tarifa, cara)
+        self.ana.refresh_from_db()
+        self.assertEqual(self.ana.ultima_tarifa, cara)
+
+    def test_sin_tarifa_de_viaje_se_usa_la_ultima_del_cliente(self):
+        otra = Tarifa.objects.create(nombre="Otra", precio_por_libra=Decimal("12.00"))
+        self.ana.ultima_tarifa = otra
+        self.ana.save()
+        r = self.pedir(self.ana)
+        self.assertEqual(Envio.objects.get(id=r.data["id"]).tarifa, otra)
+
+    def test_el_admin_elige_la_tarifa_y_el_cliente_no(self):
+        otra = Tarifa.objects.create(nombre="Otra", precio_por_libra=Decimal("12.00"))
+        r = self.pedir(self.admin, cliente=self.ana.id, tarifa=otra.id)
+        self.assertEqual(r.status_code, 201)
+        self.assertEqual(Envio.objects.get(id=r.data["id"]).tarifa, otra)
+        self.assertEqual(self.pedir(self.ana, tarifa=otra.id).status_code, 400)
+        otra.activa = False
+        otra.save()
+        self.assertEqual(
+            self.pedir(self.admin, cliente=self.ana.id, tarifa=otra.id).status_code, 400
+        )
+
+    def test_el_admin_fija_la_tarifa_del_viaje(self):
+        self.client.force_authenticate(self.admin)
+        r = self.client.patch(
+            f"/api/viajes/{self.viaje_luis.id}/", {"tarifa": self.tarifa.id}, format="json"
+        )
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.data["tarifa"], self.tarifa.id)
+        self.client.force_authenticate(self.ana)
+        r = self.client.get(f"/api/viajes/{self.viaje_luis.id}/")
+        self.assertNotIn("tarifa", r.data)
 
     def test_requiere_sesion(self):
         self.client.force_authenticate(None)
