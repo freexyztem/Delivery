@@ -283,8 +283,12 @@ function App() {
             STAFF
         ================================================== */}
 
-        {login === "staff" && pantalla === "inicio" && (
-          <ViajesStaff />
+        {login === "staff" && pantalla === "inicio" && perfil && (
+          <ViajesStaff
+            accessToken={accessToken}
+            onRefreshToken={setAccessToken}
+            miId={perfil.id}
+          />
         )}
 
       </main>

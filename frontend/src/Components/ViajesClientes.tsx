@@ -73,8 +73,7 @@ function ViajesClientes({
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
 
-  // Viajes abiertos por el usuario. Si no ha tocado ninguno,
-  // se muestra abierto el más reciente.
+  // Viajes abiertos por el usuario; todos empiezan recogidos.
   const [abiertos, setAbiertos] = useState<Record<number, boolean>>({});
   const [agregando, setAgregando] = useState(false);
 
@@ -178,10 +177,9 @@ function ViajesClientes({
     .sort((a, b) => b.viaje.fecha.localeCompare(a.viaje.fecha));
 
 
-  // El viaje actual es siempre el más reciente (el primero de la lista).
-  function estaAbierto(viajeId: number, indice: number) {
+  function estaAbierto(viajeId: number) {
 
-    return abiertos[viajeId] ?? indice === 0;
+    return abiertos[viajeId] ?? false;
   }
 
 
@@ -228,10 +226,7 @@ function ViajesClientes({
 
         const sinProductos = enviosDelViaje.length === 0;
 
-        // Un viaje pasado sin productos queda como una pastilla con su
-        // fecha; el actual siempre se puede abrir para añadir el "+".
-        const abierto =
-          estaAbierto(viaje.id, indice) && (!sinProductos || activo);
+        const abierto = estaAbierto(viaje.id);
 
         const total = enviosDelViaje.reduce(
           (suma, envio) => suma + Number(envio.monto_total),
@@ -287,7 +282,11 @@ function ViajesClientes({
 
 
 
-            {abierto && (
+            {abierto && sinProductos && (
+              <p className="viaje-vacio">No tienes productos en este viaje.</p>
+            )}
+
+            {abierto && !sinProductos && (
 
               <ul className="lista-envios">
 

@@ -248,6 +248,7 @@ function TarjetaViaje({
 
   const [confirmar, setConfirmar] = useState(false);
   const [verProductos, setVerProductos] = useState(false);
+  const [abierto, setAbierto] = useState(false);
   const [error, setError] = useState("");
 
   const susEnvios = envios.filter((e) => e.viaje === viaje.id);
@@ -359,12 +360,27 @@ function TarjetaViaje({
 
 
   return (
-    <article className="tarjeta-admin tarjeta-viaje">
+    <article className={abierto ? "tarjeta-admin viaje-admin abierto" : "tarjeta-admin viaje-admin"}>
 
-      <h3>
-        {formatearFecha(viaje.fecha)}
-        {viaje.nombre && <span className="suave"> · {viaje.nombre}</span>}
-      </h3>
+      <button
+        type="button"
+        className="acordeon-cabecera"
+        aria-expanded={abierto}
+        onClick={() => setAbierto(!abierto)}
+      >
+        <span className="acordeon-titulo">
+          <strong>{formatearFecha(viaje.fecha)}</strong>
+          {viaje.nombre && <span className="suave"> · {viaje.nombre}</span>}
+          <span className="suave acordeon-resumen">
+            {susEnvios.length} producto{susEnvios.length === 1 ? "" : "s"}
+            {porAprobar > 0 ? ` · ${porAprobar} por aprobar` : ""}
+          </span>
+        </span>
+        <span className="acordeon-flecha" aria-hidden="true">{abierto ? "−" : "+"}</span>
+      </button>
+
+      {abierto && (
+      <div className="acordeon-cuerpo">
 
       <dl className="resumen-viaje">
         <div>
@@ -596,6 +612,9 @@ function TarjetaViaje({
           </button>
         )}
       </div>
+
+      </div>
+      )}
 
     </article>
   );

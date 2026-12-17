@@ -960,7 +960,7 @@ form.tarjeta-admin h3 {
   font-weight: 700;
   font-size: 15px;
 }
-.tarjeta-viaje h4 {
+.viaje-admin h4 {
   margin: 16px 0 6px;
   font-size: 14px;
 }
@@ -1001,7 +1001,7 @@ form.editar-usuario div,
 .editar-viaje div {
   padding: 0;
 }
-.tarjeta-viaje .asignar input {
+.viaje-admin .asignar input {
   flex: 1 1 140px;
   min-width: 0;
 }
@@ -1025,4 +1025,59 @@ form.editar-usuario div,
 }
 .cliente-viaje h4 {
   margin: 12px 0 4px;
+}
+
+/* ---- Acordeón de viajes (administrador) ---- */
+.acordeon-cabecera {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  border: 0;
+  background: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.acordeon-titulo {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 17px;
+}
+.acordeon-resumen {
+  font-size: 13px;
+}
+.acordeon-flecha {
+  font-size: 24px;
+  line-height: 1;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.06);
+}
+.acordeon-cuerpo {
+  margin-top: 12px;
+}
+
+/* El viaje actual cerrado conserva su color. */
+.tarjeta-viaje.activo.cerrado {
+  background: var(--tarjeta-azul);
+}
+.tarjeta-viaje.activo.cerrado .viaje-fecha {
+  color: #fff;
+}
+.viaje-vacio {
+  text-align: center;
+  color: var(--texto-suave);
+  margin: 12px 0 0;
+}
+.rol-staff {
+  font-size: 13px;
+  opacity: 0.8;
 }
