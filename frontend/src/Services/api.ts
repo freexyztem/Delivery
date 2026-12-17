@@ -47,6 +47,7 @@ export interface Producto {
   nombre: string;
   cliente: number;
   descripcion: string;
+  rubro: string;
   categoria: string;
   cantidad_items: number;
   creado_en: string;
@@ -504,11 +505,71 @@ export const asignarStaff = (
 export const quitarStaff = (t: string, r: OnRefresh, id: number) =>
   pedir<null>(`staff/${id}/`, t, r, { method: "DELETE" });
 
+// Lo que el administrador puede fijar en un envío.
+export type DatosEnvio = Partial<
+  Pick<
+    Envio,
+    | "aprobado"
+    | "estado_entrega"
+    | "peso"
+    | "precio_fijo"
+    | "tarifa"
+    | "costo_compra"
+    | "fee_tarjeta"
+    | "fee_cuenta_premium"
+    | "extra_fee"
+  >
+>;
+
+export interface Tarifa {
+  id: number;
+  nombre: string;
+  precio_por_libra: string;
+  activa: boolean;
+}
+
+export type Rol = "cliente" | "staff" | "admin";
+
+export interface DatosNuevoUsuario {
+  username: string;
+  password: string;
+  rol: Rol;
+  first_name: string;
+  last_name: string;
+  email: string;
+  telefono: string;
+}
+
+export interface DatosNuevoProducto {
+  nombre: string;
+  rubro: string;
+  cantidad_items: number;
+  descripcion: string;
+  // Solo el administrador los indica.
+  cliente?: number;
+  viaje?: number;
+}
+
+export const obtenerTarifas = (t: string, r: OnRefresh) =>
+  pedir<Tarifa[]>("tarifas/", t, r);
+
+export const crearUsuario = (
+  t: string,
+  r: OnRefresh,
+  datos: DatosNuevoUsuario
+) => pedir<Usuario>("usuarios/", t, r, { method: "POST", datos });
+
+export const solicitarProducto = (
+  t: string,
+  r: OnRefresh,
+  datos: DatosNuevoProducto
+) => pedir<Envio>("solicitar-producto/", t, r, { method: "POST", datos });
+
 export const actualizarEnvio = (
   t: string,
   r: OnRefresh,
   id: number,
-  datos: Partial<Pick<Envio, "aprobado" | "estado_entrega">>
+  datos: DatosEnvio
 ) => pedir<Envio>(`envios/${id}/`, t, r, { method: "PATCH", datos });
 
 export const obtenerMensajes = (t: string, r: OnRefresh) =>

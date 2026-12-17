@@ -10,6 +10,8 @@ import {
 } from "../Services/api";
 import Cargando from "./Cargando";
 import Dinero from "./Dinero";
+import IconoCategoria from "./IconoCategoria";
+import NuevoProducto from "./NuevoProducto";
 import { ETAPAS, etapaDe, formatearFecha } from "../Services/etapas";
 
 
@@ -74,7 +76,10 @@ function ViajesClientes({
   // Viajes abiertos por el usuario. Si no ha tocado ninguno,
   // se muestra abierto el más reciente.
   const [abiertos, setAbiertos] = useState<Record<number, boolean>>({});
-  const [avisoMas, setAvisoMas] = useState<number | null>(null);
+  const [agregando, setAgregando] = useState(false);
+
+  // Se incrementa para volver a pedir los datos tras añadir un producto.
+  const [version, setVersion] = useState(0);
 
 
   // ==========================================================
@@ -129,6 +134,7 @@ function ViajesClientes({
   }, [
     accessToken,
     onRefreshToken,
+    version,
   ]);
 
 
@@ -176,6 +182,25 @@ function ViajesClientes({
   function estaAbierto(viajeId: number, indice: number) {
 
     return abiertos[viajeId] ?? indice === 0;
+  }
+
+
+  if (agregando) {
+
+    return (
+      <section className="viajes-cliente">
+        <NuevoProducto
+          accessToken={accessToken}
+          onRefreshToken={onRefreshToken}
+          onCancelar={() => setAgregando(false)}
+          onCreado={() => {
+            setAgregando(false);
+            setVersion(version + 1);
+          }}
+        />
+      </section>
+    );
+
   }
 
 
@@ -251,7 +276,7 @@ function ViajesClientes({
                   type="button"
                   className="boton-mas"
                   aria-label="Añadir un pedido a este viaje"
-                  onClick={() => setAvisoMas(viaje.id)}
+                  onClick={() => setAgregando(true)}
                 >
                   +
                 </button>
@@ -260,11 +285,6 @@ function ViajesClientes({
             </div>
 
 
-            {abierto && avisoMas === viaje.id && (
-              <p className="aviso-mas" role="status">
-                Pronto podrás añadir pedidos desde aquí.
-              </p>
-            )}
 
 
             {abierto && (
@@ -283,8 +303,9 @@ function ViajesClientes({
 
                     <li key={envio.id} className="envio">
 
-                      {/* Espacio para la foto del producto */}
-                      <span className="envio-foto" aria-hidden="true" />
+                      <span className="envio-foto" aria-hidden="true">
+                        <IconoCategoria categoria={producto?.rubro ?? "OTROS"} tamano={34} />
+                      </span>
 
                       <div className="envio-detalle">
 

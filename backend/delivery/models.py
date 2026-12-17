@@ -271,8 +271,30 @@ class Producto(models.Model):
         REGULAR = "REGULAR", "Regular"
         ELECTRONICO = "ELECTRONICO", "Electrónico"
 
+    # Categoría que ve el usuario (con su icono). No confundir con
+    # "categoria", que es la forma de cobrar: electrónico (precio fijo)
+    # o regular (por peso). Máximo 10 categorías.
+    class Rubro(models.TextChoices):
+        CALZADO = "CALZADO", "Calzado"
+        ROPA = "ROPA", "Ropa"
+        ELECTRONICO = "ELECTRONICO", "Electrónico"
+        ACCESORIOS = "ACCESORIOS", "Accesorios"
+        BELLEZA = "BELLEZA", "Belleza"
+        JUGUETES = "JUGUETES", "Juguetes"
+        HOGAR = "HOGAR", "Hogar"
+        LIBROS = "LIBROS", "Libros"
+        DEPORTES = "DEPORTES", "Deportes"
+        OTROS = "OTROS", "Otros"
+
     nombre = models.CharField(
         max_length=200,
+    )
+
+    rubro = models.CharField(
+        "categoría",
+        max_length=20,
+        choices=Rubro.choices,
+        default=Rubro.OTROS,
     )
 
     # El cliente ahora es directamente un User.

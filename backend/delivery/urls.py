@@ -13,6 +13,7 @@ from .views import (
     MensajeViewSet,
     MeView,
     UsuarioActualView,
+    SolicitudProductoView,
 )
 
 router = DefaultRouter()
@@ -36,6 +37,7 @@ router.register("mensajes", MensajeViewSet, basename="mensajes")
 
 
 urlpatterns = [
+    path("solicitar-producto/", SolicitudProductoView.as_view(), name="solicitar_producto"),
     path("", include(router.urls)),
     path("me/", MeView.as_view(), name="me"),
     path("usuario/", UsuarioActualView.as_view(), name="usuario_actual"),

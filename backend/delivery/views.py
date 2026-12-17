@@ -33,6 +33,8 @@ from .serializers import (
     PerfilSerializer,
     MensajeSerializer,
     NuevoMensajeSerializer,
+    CrearUsuarioSerializer,
+    SolicitudProductoSerializer,
 )
 
 User = get_user_model()
@@ -51,6 +53,18 @@ class UserViewSet(viewsets.ModelViewSet):
 
     # Solo el administrador puede acceder a /usuarios/
     permission_classes = [EsAdministrador]
+
+    def create(self, request, *args, **kwargs):
+
+        datos = CrearUsuarioSerializer(data=request.data)
+        datos.is_valid(raise_exception=True)
+
+        usuario = datos.save()
+
+        return Response(
+            UserSerializer(usuario).data,
+            status=status.HTTP_201_CREATED,
+        )
 
 
 # ============================================================
@@ -375,3 +389,29 @@ class MensajeViewSet(viewsets.ModelViewSet):
             raise PermissionDenied("Solo quien recibe el mensaje puede marcarlo.")
 
         return super().partial_update(request, *args, **kwargs)
+
+
+# ============================================================
+# SOLICITAR UN PRODUCTO
+# ============================================================
+
+
+class SolicitudProductoView(APIView):
+    """El cliente (o el administrador por él) añade un producto a un viaje."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+
+        datos = SolicitudProductoSerializer(
+            data=request.data,
+            context={"request": request},
+        )
+        datos.is_valid(raise_exception=True)
+
+        envio = datos.save()
+
+        return Response(
+            EnvioSerializer(envio, context={"request": request}).data,
+            status=status.HTTP_201_CREATED,
+        )

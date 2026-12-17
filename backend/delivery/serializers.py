@@ -1,6 +1,8 @@
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.contrib.auth import get_user_model
+from django.contrib.auth.password_validation import validate_password
+from django.db import transaction
 from django.core.exceptions import ValidationError as ErrorDjango
 from rest_framework import serializers
 
@@ -257,6 +259,13 @@ class StaffSerializer(serializers.ModelSerializer):
 # ============================================================
 
 
+def cobro_segun_rubro(rubro):
+    """Los electrónicos llevan precio fijo; el resto se cobra por peso."""
+    if rubro == Producto.Rubro.ELECTRONICO:
+        return Producto.Categoria.ELECTRONICO
+    return Producto.Categoria.REGULAR
+
+
 class ProductoSerializer(serializers.ModelSerializer):
 
     class Meta:
@@ -268,14 +277,28 @@ class ProductoSerializer(serializers.ModelSerializer):
             "cliente",
             "cantidad_items",
             "descripcion",
+            "rubro",
             "categoria",
             "creado_en",
         ]
 
+        # "categoria" (forma de cobrar) se deduce de la categoría.
         read_only_fields = [
             "id",
+            "categoria",
             "creado_en",
         ]
+
+    def create(self, validated_data):
+        validated_data["categoria"] = cobro_segun_rubro(
+            validated_data.get("rubro", Producto.Rubro.OTROS)
+        )
+        return super().create(validated_data)
+
+    def update(self, instance, validated_data):
+        if "rubro" in validated_data:
+            validated_data["categoria"] = cobro_segun_rubro(validated_data["rubro"])
+        return super().update(instance, validated_data)
 
 
 # ============================================================
@@ -403,6 +426,19 @@ class EnvioSerializer(CamposSoloAdminMixin, serializers.ModelSerializer):
                 {"estado_entrega": "Aprueba el producto antes de cambiar su estado."}
             )
 
+        # Para aprobar hay que haberlo pesado o puesto precio.
+        se_aprueba_ahora = aprobado and not (self.instance and self.instance.aprobado)
+        if se_aprueba_ahora:
+            cobrable = (
+                (datos.get("peso") or 0)
+                or (datos.get("precio_fijo") or 0)
+                or (datos.get("costo_compra") or 0)
+            )
+            if not cobrable:
+                raise serializers.ValidationError(
+                    {"peso": "Para aprobar indica el peso o el precio."}
+                )
+
         return attrs
 
     def create(self, validated_data):
@@ -492,3 +528,162 @@ class NuevoMensajeSerializer(serializers.Serializer):
         if self.context["request"].user.id in ids:
             raise serializers.ValidationError("No puedes enviarte mensajes a ti mismo.")
         return list(usuarios)
+
+
+# ============================================================
+# ALTA DE USUARIOS (administrador)
+# ============================================================
+
+
+class CrearUsuarioSerializer(serializers.Serializer):
+
+    ROLES = ("cliente", "staff", "admin")
+
+    username = serializers.RegexField(
+        r"^[\w.@+-]+$",
+        max_length=150,
+        error_messages={"invalid": "Solo letras, números y @ . + - _"},
+    )
+    password = serializers.CharField(write_only=True, trim_whitespace=False)
+    rol = serializers.ChoiceField(choices=ROLES)
+    first_name = serializers.CharField(max_length=150, required=False, allow_blank=True)
+    last_name = serializers.CharField(max_length=150, required=False, allow_blank=True)
+    email = serializers.EmailField(required=False, allow_blank=True)
+    telefono = serializers.RegexField(
+        r"^[0-9+\-\s()]*$",
+        max_length=30,
+        required=False,
+        allow_blank=True,
+        error_messages={"invalid": "Usa solo números, espacios, + - ( )."},
+    )
+
+    def validate_username(self, valor):
+        if User.objects.filter(username__iexact=valor).exists():
+            raise serializers.ValidationError("Ese usuario ya existe.")
+        return valor
+
+    def validate(self, attrs):
+        usuario = User(
+            username=attrs["username"],
+            first_name=attrs.get("first_name", ""),
+            last_name=attrs.get("last_name", ""),
+            email=attrs.get("email", ""),
+        )
+        try:
+            validate_password(attrs["password"], usuario)
+        except ErrorDjango as error:
+            raise serializers.ValidationError({"password": list(error.messages)})
+        return attrs
+
+    def create(self, datos):
+        rol = datos.pop("rol")
+        password = datos.pop("password")
+        return User.objects.create_user(
+            password=password,
+            is_staff=rol in ("staff", "admin"),
+            is_superuser=rol == "admin",
+            **datos,
+        )
+
+
+# ============================================================
+# SOLICITUD DE PRODUCTO
+# ============================================================
+
+
+class SolicitudProductoSerializer(serializers.Serializer):
+    """
+    Producto nuevo en un viaje. Lo piden el cliente (para sí mismo) o
+    el administrador (para un cliente). El peso y los precios los pone
+    el administrador al aprobarlo.
+    """
+
+    nombre = serializers.CharField(max_length=200)
+    rubro = serializers.ChoiceField(choices=Producto.Rubro.choices)
+    cantidad_items = serializers.IntegerField(min_value=1, max_value=99, default=1)
+    descripcion = serializers.CharField(max_length=500, required=False, allow_blank=True)
+    viaje = serializers.PrimaryKeyRelatedField(
+        queryset=Viaje.objects.all(), required=False
+    )
+    cliente = serializers.PrimaryKeyRelatedField(
+        queryset=User.objects.all(), required=False
+    )
+
+    def validate_nombre(self, valor):
+        valor = valor.strip()
+        if not valor:
+            raise serializers.ValidationError("Escribe el nombre del producto.")
+        return valor
+
+    def validate(self, attrs):
+
+        usuario = self.context["request"].user
+
+        if usuario.is_superuser:
+            cliente = attrs.get("cliente")
+            if cliente is None:
+                raise serializers.ValidationError({"cliente": "Elige el cliente."})
+        else:
+            if usuario.is_staff:
+                raise serializers.ValidationError(
+                    "El personal no puede añadir productos."
+                )
+            if attrs.get("cliente") not in (None, usuario):
+                raise serializers.ValidationError(
+                    {"cliente": "Solo puedes añadir productos para ti."}
+                )
+            cliente = usuario
+
+        if cliente.is_staff or not cliente.is_active:
+            raise serializers.ValidationError(
+                {"cliente": "El usuario elegido no es un cliente activo."}
+            )
+
+        actual = Viaje.objects.order_by("-fecha", "-id").first()
+        viaje = attrs.get("viaje") or actual
+
+        if viaje is None:
+            raise serializers.ValidationError("Todavía no hay viajes disponibles.")
+
+        # Los clientes solo añaden al viaje actual (el más reciente).
+        if not usuario.is_superuser and viaje != actual:
+            raise serializers.ValidationError(
+                {"viaje": "Solo puedes añadir productos al viaje actual."}
+            )
+
+        tarifa = cliente.ultima_tarifa
+        if tarifa is None or not tarifa.activa:
+            tarifa = Tarifa.objects.filter(activa=True).order_by("id").first()
+
+        if tarifa is None:
+            raise serializers.ValidationError(
+                "No hay tarifas configuradas. Avisa al administrador."
+            )
+
+        attrs.update(cliente=cliente, viaje=viaje, tarifa=tarifa)
+
+        return attrs
+
+    @transaction.atomic
+    def create(self, datos):
+
+        producto = Producto.objects.create(
+            nombre=datos["nombre"],
+            cliente=datos["cliente"],
+            rubro=datos["rubro"],
+            categoria=cobro_segun_rubro(datos["rubro"]),
+            cantidad_items=datos["cantidad_items"],
+            descripcion=datos.get("descripcion", ""),
+        )
+
+        # Sin aprobar, sin peso y sin precio: los pone el administrador.
+        envio = Envio.objects.create(
+            viaje=datos["viaje"],
+            producto=producto,
+            tarifa=datos["tarifa"],
+            peso=Decimal("0.00"),
+        )
+
+        recalcular_envio(envio)
+
+        return envio

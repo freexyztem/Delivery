@@ -626,3 +626,170 @@ class MensajesTest(DatosBase, APITestCase):
 
     def test_requiere_sesion(self):
         self.assertEqual(self.client.get("/api/mensajes/").status_code, 401)
+
+
+class CrearUsuariosTest(DatosBase, APITestCase):
+
+    DATOS = {
+        "username": "nuevo",
+        "password": "Clave-segura-2026",
+        "first_name": "Nora",
+        "last_name": "Pérez",
+        "email": "nora@ejemplo.com",
+        "telefono": "+504 3333-4444",
+    }
+
+    def crear(self, **extra):
+        self.client.force_authenticate(self.admin)
+        return self.client.post("/api/usuarios/", {**self.DATOS, **extra}, format="json")
+
+    def test_cada_rol_queda_con_sus_permisos(self):
+        esperado = {
+            "cliente": (False, False),
+            "staff": (True, False),
+            "admin": (True, True),
+        }
+        for rol, (es_staff, es_super) in esperado.items():
+            with self.subTest(rol=rol):
+                respuesta = self.crear(username=f"u_{rol}", rol=rol)
+                self.assertEqual(respuesta.status_code, 201)
+                self.assertEqual(respuesta.data["rol"], rol)
+                self.assertNotIn("password", respuesta.data)
+                usuario = User.objects.get(username=f"u_{rol}")
+                self.assertEqual((usuario.is_staff, usuario.is_superuser), (es_staff, es_super))
+                self.assertTrue(usuario.check_password(self.DATOS["password"]))
+
+    def test_datos_invalidos(self):
+        invalidos = [
+            {"rol": "dios"},
+            {"rol": "cliente", "password": "123"},
+            {"rol": "cliente", "password": "password"},
+            {"rol": "cliente", "username": "ANA"},
+            {"rol": "cliente", "username": "con espacios"},
+            {"rol": "cliente", "email": "malo"},
+            {"rol": "cliente", "telefono": "abc"},
+        ]
+        for datos in invalidos:
+            with self.subTest(datos=datos):
+                self.assertEqual(self.crear(**datos).status_code, 400)
+        self.assertFalse(User.objects.filter(username="nuevo").exists())
+
+    def test_solo_el_administrador_crea(self):
+        for usuario in (self.staff, self.ana):
+            self.client.force_authenticate(usuario)
+            respuesta = self.client.post(
+                "/api/usuarios/", {**self.DATOS, "rol": "admin"}, format="json"
+            )
+            self.assertEqual(respuesta.status_code, 403)
+
+
+class SolicitudProductoTest(DatosBase, APITestCase):
+
+    URL = "/api/solicitar-producto/"
+
+    def pedir(self, usuario, **datos):
+        self.client.force_authenticate(usuario)
+        base = {"nombre": "Tenis", "rubro": "CALZADO"}
+        return self.client.post(self.URL, {**base, **datos}, format="json")
+
+    def test_el_cliente_anade_al_viaje_actual(self):
+        respuesta = self.pedir(self.ana, cantidad_items=2)
+        self.assertEqual(respuesta.status_code, 201)
+
+        envio = Envio.objects.get(id=respuesta.data["id"])
+        self.assertEqual(envio.viaje, self.viaje_luis)  # el más reciente
+        self.assertEqual(envio.producto.cliente, self.ana)
+        self.assertEqual(envio.producto.rubro, "CALZADO")
+        self.assertEqual(envio.producto.categoria, "REGULAR")
+        self.assertEqual(envio.producto.cantidad_items, 2)
+        self.assertFalse(envio.aprobado)
+        self.assertEqual(envio.peso, Decimal("0.00"))
+
+    def test_electronico_se_cobra_con_precio_fijo(self):
+        respuesta = self.pedir(self.ana, nombre="Laptop", rubro="ELECTRONICO")
+        producto = Envio.objects.get(id=respuesta.data["id"]).producto
+        self.assertEqual(producto.categoria, "ELECTRONICO")
+
+    def test_el_cliente_no_puede_salirse_de_lo_suyo(self):
+        # Otro viaje que no es el actual.
+        self.assertEqual(
+            self.pedir(self.ana, viaje=self.viaje_ana.id).status_code, 400
+        )
+        # Para otro cliente.
+        self.assertEqual(
+            self.pedir(self.ana, cliente=self.luis.id).status_code, 400
+        )
+        # El personal no añade productos.
+        self.assertEqual(self.pedir(self.staff).status_code, 400)
+        self.assertEqual(Producto.objects.filter(nombre="Tenis").count(), 0)
+
+    def test_el_admin_anade_para_un_cliente_en_cualquier_viaje(self):
+        sin_cliente = self.pedir(self.admin)
+        self.assertEqual(sin_cliente.status_code, 400)
+
+        respuesta = self.pedir(
+            self.admin, cliente=self.luis.id, viaje=self.viaje_ana.id
+        )
+        self.assertEqual(respuesta.status_code, 201)
+        envio = Envio.objects.get(id=respuesta.data["id"])
+        self.assertEqual((envio.producto.cliente, envio.viaje), (self.luis, self.viaje_ana))
+
+        # No se puede para el personal ni para otro admin.
+        for destino in (self.staff, self.admin):
+            self.assertEqual(self.pedir(self.admin, cliente=destino.id).status_code, 400)
+
+    def test_datos_invalidos(self):
+        invalidos = [
+            {"nombre": "   "},
+            {"rubro": "MUEBLES"},
+            {"cantidad_items": 0},
+            {"cantidad_items": 100},
+            {"descripcion": "x" * 501},
+        ]
+        for datos in invalidos:
+            with self.subTest(datos=datos):
+                self.assertEqual(self.pedir(self.ana, **datos).status_code, 400)
+
+    def test_sin_tarifas_no_se_puede(self):
+        Tarifa.objects.update(activa=False)
+        respuesta = self.pedir(self.ana)
+        self.assertEqual(respuesta.status_code, 400)
+
+    def test_requiere_sesion(self):
+        self.client.force_authenticate(None)
+        self.assertEqual(self.client.post(self.URL, {}, format="json").status_code, 401)
+
+    def test_el_admin_aprueba_con_peso_y_precio(self):
+        envio_id = self.pedir(self.ana).data["id"]
+        self.client.force_authenticate(self.admin)
+        url = f"/api/envios/{envio_id}/"
+
+        # Sin peso ni precio no se aprueba.
+        self.assertEqual(
+            self.client.patch(url, {"aprobado": True}, format="json").status_code, 400
+        )
+
+        respuesta = self.client.patch(
+            url, {"aprobado": True, "peso": "3.50"}, format="json"
+        )
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(Decimal(respuesta.data["monto_total"]), Decimal("35.00"))
+
+    def test_electronico_exige_precio_fijo_al_aprobar(self):
+        envio_id = self.pedir(self.ana, nombre="Laptop", rubro="ELECTRONICO").data["id"]
+        self.client.force_authenticate(self.admin)
+        url = f"/api/envios/{envio_id}/"
+
+        # Solo con peso: no, porque se cobra con precio fijo.
+        self.assertEqual(
+            self.client.patch(url, {"aprobado": True, "peso": "5"}, format="json").status_code,
+            400,
+        )
+
+        respuesta = self.client.patch(
+            url,
+            {"aprobado": True, "peso": "5", "precio_fijo": "100.00"},
+            format="json",
+        )
+        self.assertEqual(respuesta.status_code, 200)
+        self.assertEqual(Decimal(respuesta.data["monto_total"]), Decimal("100.00"))

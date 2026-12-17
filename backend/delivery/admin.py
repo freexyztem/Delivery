@@ -137,11 +137,12 @@ class ProductoAdmin(admin.ModelAdmin):
         "id",
         "nombre",
         "cliente",
+        "rubro",
         "categoria",
         "creado_en",
     )
 
-    list_filter = ("categoria",)
+    list_filter = ("rubro", "categoria")
 
     search_fields = (
         "nombre",

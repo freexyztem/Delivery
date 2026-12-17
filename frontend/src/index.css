@@ -702,3 +702,239 @@ form button:disabled:hover{
 .tarjeta-admin .filtro.activo {
   background: var(--color-principal);
 }
+
+/* ---------- Categorías, productos y usuarios ---------- */
+.envio-foto {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-principal);
+}
+.icono-producto {
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.nuevo-producto {
+  background: var(--tarjeta-clara);
+  border-radius: 34px;
+  padding: 22px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  text-align: left;
+}
+.activo .nuevo-producto,
+.viajes-cliente > .nuevo-producto {
+  margin-top: 20px;
+}
+.nuevo-producto h3,
+form.tarjeta-admin h3 {
+  margin: 0;
+}
+.nuevo-producto .campo,
+form.tarjeta-admin .campo {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.nuevo-producto .campo label,
+.nuevo-producto .campo legend,
+form.tarjeta-admin .campo label,
+form.tarjeta-admin .campo legend {
+  font-size: 13px;
+  font-weight: 600;
+  padding: 0;
+}
+.nuevo-producto input,
+.nuevo-producto select,
+.nuevo-producto textarea,
+form.tarjeta-admin input[type="text"],
+form.tarjeta-admin input[type="email"],
+form.tarjeta-admin input[type="tel"],
+form.tarjeta-admin:not(.nuevo-producto) input:not([type]) {
+  border: 0;
+  border-radius: 14px;
+  background: #fff;
+  padding: 12px 14px;
+  font: 16px var(--font-principal);
+  margin: 0;
+  width: 100%;
+}
+.nuevo-producto textarea {
+  resize: vertical;
+}
+.categorias {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(82px, 1fr));
+  gap: 8px;
+}
+.categoria {
+  border: 2px solid transparent;
+  border-radius: 18px;
+  background: #fff;
+  padding: 10px 4px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font: 600 12px var(--font-principal);
+  color: var(--color-principal);
+  cursor: pointer;
+}
+.categoria.elegida {
+  border-color: var(--color-principal);
+  background: var(--tarjeta-azul);
+}
+.acciones-form {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.filtro.anadir {
+  background: var(--color-principal);
+  color: #fff;
+}
+.fila-producto {
+  border-top: 1px solid rgba(0, 0, 0, 0.08);
+}
+.fila-producto .fila-admin {
+  border-top: 0;
+  align-items: flex-start;
+}
+.fila-acciones {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+.formulario-precio {
+  background: #fff;
+  border-radius: 20px;
+  padding: 14px;
+  margin: 0 0 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.rejilla-campos {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.campo-corto {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.campo-corto label {
+  font-size: 12px;
+  font-weight: 600;
+}
+.campo-corto input,
+.campo-corto select {
+  width: 100%;
+  border: 1.5px solid #e0e0e0;
+  border-radius: 12px;
+  background: #fff;
+  padding: 9px 10px;
+  font: 15px var(--font-principal);
+  margin: 0;
+}
+.resumen-precio {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 14px;
+}
+.resumen-precio strong {
+  font-size: 22px;
+}
+.con-boton {
+  display: flex;
+  gap: 8px;
+}
+.con-boton input {
+  flex: 1;
+  min-width: 0;
+}
+.aviso-creado {
+  background: var(--tarjeta-azul);
+}
+.clave {
+  font-family: ui-monospace, monospace;
+  user-select: all;
+}
+
+/* Ajustes sobre los estilos globales de formulario */
+.pestanas {
+  flex-wrap: wrap;
+}
+.nuevo-producto .error,
+form.tarjeta-admin .error {
+  font-size: 13px;
+  text-align: left;
+  margin: 0;
+}
+.nuevo-producto .categorias,
+form.tarjeta-admin .categorias {
+  margin: 0;
+}
+.nuevo-producto .acciones-form,
+form.tarjeta-admin .acciones-form {
+  flex-direction: row;
+  justify-content: flex-end;
+  align-items: center;
+  margin: 0;
+}
+.nuevo-producto button,
+form.tarjeta-admin button {
+  margin: 0;
+  width: auto;
+}
+.nuevo-producto .categoria {
+  width: 100%;
+}
+form.tarjeta-admin .con-boton {
+  margin: 0;
+  flex-direction: row;
+}
+
+/* El relleno de "form div" es del login; no aplica a estos formularios */
+form.tarjeta-admin div,
+.nuevo-producto div,
+.perfil form div {
+  padding: 0;
+}
+form.tarjeta-admin input,
+.nuevo-producto input,
+.perfil form input {
+  margin: 0;
+}
+form.tarjeta-admin input[type="radio"],
+form.tarjeta-admin input[type="checkbox"],
+.nuevo-producto input[type="radio"],
+.perfil form input[type="radio"] {
+  width: auto;
+}
+form.tarjeta-admin .campo {
+  gap: 4px;
+}
+
+form.tarjeta-admin {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+form.tarjeta-admin h3 {
+  margin: 0;
+}
