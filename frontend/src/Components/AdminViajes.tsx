@@ -12,7 +12,9 @@ import {
   obtenerViaje,
   quitarStaff,
   type AsignacionStaff,
+  type Envio,
   type GastoViaje,
+  type Producto,
   type Tarifa,
   type Usuario,
   type Viaje,
@@ -20,6 +22,7 @@ import {
 import { formatearFecha } from "../Services/etapas";
 import { ROLES_STAFF, nombreDe } from "../Services/usuarios";
 import Dinero from "./Dinero";
+import FilaProducto from "./FilaProducto";
 
 
 interface AdminViajesProps {
@@ -30,6 +33,9 @@ interface AdminViajesProps {
   asignaciones: AsignacionStaff[];
   gastos: GastoViaje[];
   tarifas: Tarifa[];
+  envios: Envio[];
+  productos: Producto[];
+  onEnvio: (envio: Envio) => void;
   onTarifa: (tarifa: Tarifa) => void;
   onViaje: (viaje: Viaje) => void;
   onViajeEliminado: (id: number) => void;
@@ -215,6 +221,9 @@ function TarjetaViaje({
   asignaciones,
   gastos,
   tarifas,
+  envios,
+  productos,
+  onEnvio,
   onViaje,
   onViajeEliminado,
   onAsignaciones,
@@ -238,7 +247,24 @@ function TarjetaViaje({
   const [monto, setMonto] = useState("");
 
   const [confirmar, setConfirmar] = useState(false);
+  const [verProductos, setVerProductos] = useState(false);
   const [error, setError] = useState("");
+
+  const susEnvios = envios.filter((e) => e.viaje === viaje.id);
+  const porAprobar = susEnvios.filter((e) => !e.aprobado).length;
+
+  // Un cliente por bloque, con sus productos de este viaje.
+  const clientes = Array.from(new Set(susEnvios.map((e) => e.cliente)))
+    .map((id) => ({
+      id,
+      usuario: usuarios.find((u) => u.id === id),
+      envios: susEnvios.filter((e) => e.cliente === id),
+    }))
+    .sort((a, b) =>
+      (a.usuario ? nombreDe(a.usuario) : "").localeCompare(
+        b.usuario ? nombreDe(b.usuario) : ""
+      )
+    );
 
 
   // Los totales se recalculan en el servidor.
@@ -418,6 +444,54 @@ function TarjetaViaje({
         <button type="button" className="boton-secundario" onClick={() => setEditando(true)}>
           Editar fecha y datos
         </button>
+      )}
+
+      <button
+        type="button"
+        className="boton-secundario boton-desplegar"
+        aria-expanded={verProductos}
+        onClick={() => setVerProductos(!verProductos)}
+      >
+        {verProductos ? "Ocultar" : "Ver"} clientes y productos ({susEnvios.length})
+        {porAprobar > 0 && <span className="insignia">{porAprobar} por aprobar</span>}
+      </button>
+
+      {verProductos && (
+        <div className="clientes-viaje">
+
+          {clientes.length === 0 && (
+            <p className="suave">Este viaje aún no tiene productos.</p>
+          )}
+
+          {clientes.map((c) => (
+            <section key={c.id} className="cliente-viaje">
+
+              <h4>
+                {c.usuario ? nombreDe(c.usuario) : "Cliente"}
+                <span className="suave"> · {c.envios.length} producto{c.envios.length === 1 ? "" : "s"}</span>
+              </h4>
+
+              <ul>
+                {c.envios.map((envio) => (
+                  <FilaProducto
+                    key={envio.id}
+                    accessToken={accessToken}
+                    onRefreshToken={onRefreshToken}
+                    envio={envio}
+                    viaje={viaje}
+                    producto={productos.find((p) => p.id === envio.producto)}
+                    cliente={c.usuario}
+                    tarifas={tarifas}
+                    sinCliente
+                    onCambio={onEnvio}
+                  />
+                ))}
+              </ul>
+
+            </section>
+          ))}
+
+        </div>
       )}
 
       <h4>Staff</h4>

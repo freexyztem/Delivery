@@ -7,6 +7,7 @@ import {
   obtenerProductos,
   obtenerStaff,
   obtenerTarifas,
+  obtenerViaje,
   obtenerUsuarios,
   obtenerViajes,
   type AsignacionStaff,
@@ -75,6 +76,30 @@ export default function PanelAdmin({
     setMensajes(await obtenerMensajes(accessToken, onRefreshToken));
 
   }, [accessToken, onRefreshToken]);
+
+
+  // Cambia un producto y recalcula los totales de su viaje.
+  const alCambiarEnvio = useCallback(
+    async (nuevo: Envio) => {
+
+      setEnvios((anteriores) =>
+        anteriores.map((e) => (e.id === nuevo.id ? nuevo : e))
+      );
+
+      try {
+
+        const viaje = await obtenerViaje(accessToken, onRefreshToken, nuevo.viaje);
+
+        setViajes((anteriores) =>
+          anteriores.map((v) => (v.id === viaje.id ? viaje : v))
+        );
+
+      } catch {
+        // Los totales se corrigen al recargar; el cambio ya está guardado.
+      }
+    },
+    [accessToken, onRefreshToken]
+  );
 
 
   useEffect(() => {
@@ -186,9 +211,7 @@ export default function PanelAdmin({
           productos={productos}
           usuarios={usuarios}
           tarifas={tarifas}
-          onCambio={(nuevo) =>
-            setEnvios(envios.map((e) => (e.id === nuevo.id ? nuevo : e)))
-          }
+          onCambio={alCambiarEnvio}
           onCreado={recargarProductos}
         />
       )}
@@ -202,6 +225,9 @@ export default function PanelAdmin({
           asignaciones={asignaciones}
           gastos={gastos}
           tarifas={tarifas}
+          envios={envios}
+          productos={productos}
+          onEnvio={alCambiarEnvio}
           onTarifa={(t) => setTarifas([...tarifas, t])}
           onViaje={(v) =>
             setViajes(

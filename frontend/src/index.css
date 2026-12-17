@@ -1005,3 +1005,24 @@ form.editar-usuario div,
   flex: 1 1 140px;
   min-width: 0;
 }
+
+/* ---- Productos dentro de cada viaje ---- */
+.boton-desplegar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+.insignia {
+  background: #111;
+  color: #fff;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 12px;
+}
+.clientes-viaje {
+  margin-top: 8px;
+}
+.cliente-viaje h4 {
+  margin: 12px 0 4px;
+}
