@@ -1165,3 +1165,41 @@ form.editar-usuario div,
   color: var(--color-principal);
   box-shadow: 0 0 0 2px var(--color-principal);
 }
+
+/* ---- Pestañas del administrador dentro de un contenedor, como el encabezado ---- */
+.pestanas.pestanas-iconos {
+  background: var(--tarjeta-clara);
+  border-radius: 999px;
+  padding: 14px 12px;
+  gap: 10px;
+  justify-content: space-between;
+  align-items: center;
+}
+.pestana.pestana-icono {
+  flex: 0 0 auto;
+  width: 52px;
+  height: 52px;
+  min-height: 0;
+  border-radius: 50%;
+  background: #fff;
+  color: var(--color-principal);
+  transition: width 0.15s ease;
+}
+.pestana.pestana-icono.activa {
+  width: 104px;
+  border-radius: 999px;
+  background: var(--color-principal);
+  color: #fff;
+}
+.pestanas-iconos .aviso-pestana {
+  top: -4px;
+  right: -2px;
+  box-shadow: 0 0 0 2px var(--tarjeta-clara);
+}
+.pestanas-iconos .pestana.activa .aviso-pestana {
+  top: -4px;
+  right: 6px;
+  box-shadow: 0 0 0 2px var(--tarjeta-clara);
+  background: #fff;
+  color: var(--color-principal);
+}
