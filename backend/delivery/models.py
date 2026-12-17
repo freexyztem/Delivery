@@ -703,3 +703,113 @@ class Mensaje(models.Model):
 
     def __str__(self):
         return f"{self.remitente} → {self.destinatario}: {self.texto[:30]}"
+
+
+# ============================================================
+# MARCAS (check de cada rol sobre un producto)
+# ============================================================
+
+# Estado al que lleva el check de cada rol. El orden de las etapas
+# es el de Envio.EstadoEntrega; ENTREGANDO lo fija el administrador
+# a mano si se necesita.
+ESTADO_POR_ROL = {
+    StaffViaje.Rol.EMPACADOR: Envio.EstadoEntrega.EMPACANDO,
+    StaffViaje.Rol.VIAJERO: Envio.EstadoEntrega.ENVIADO,
+    StaffViaje.Rol.DISTRIBUIDOR: Envio.EstadoEntrega.RECIBIDO,
+    StaffViaje.Rol.REPARTIDOR: Envio.EstadoEntrega.ENTREGADO,
+}
+
+_ORDEN_ESTADOS = [valor for valor, _ in Envio.EstadoEntrega.choices]
+
+
+class MarcaEnvio(models.Model):
+    """
+    Check de un rol sobre un producto (a mano o escaneando su QR).
+    """
+
+    envio = models.ForeignKey(
+        Envio,
+        on_delete=models.CASCADE,
+        related_name="marcas",
+    )
+
+    rol = models.CharField(
+        max_length=20,
+        choices=StaffViaje.Rol.choices,
+    )
+
+    # Quién la marcó (se conserva el registro si se borra la cuenta).
+    usuario = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="marcas",
+    )
+
+    escaneado = models.BooleanField(default=False)
+
+    creado_en = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = "Marca"
+        verbose_name_plural = "Marcas"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["envio", "rol"],
+                name="unica_marca_por_envio_y_rol",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.envio.sku} · {self.rol}"
+
+
+def marcar_envio(envio, rol, usuario, escaneado=False):
+    """
+    Marca el check del rol. Devuelve False si ya estaba marcado.
+    El estado avanza al del rol, pero nunca retrocede.
+    """
+
+    _, creada = MarcaEnvio.objects.get_or_create(
+        envio=envio,
+        rol=rol,
+        defaults={"usuario": usuario, "escaneado": escaneado},
+    )
+
+    if not creada:
+        return False
+
+    destino = ESTADO_POR_ROL[rol]
+
+    if _ORDEN_ESTADOS.index(destino) > _ORDEN_ESTADOS.index(envio.estado_entrega):
+        envio.estado_entrega = destino
+        envio.save(update_fields=["estado_entrega", "actualizado_en"])
+
+    return True
+
+
+def desmarcar_envio(envio, rol):
+    """
+    Quita el check del rol. Si el estado actual era el de ese rol,
+    vuelve al del check anterior (o al primero).
+    """
+
+    MarcaEnvio.objects.filter(envio=envio, rol=rol).delete()
+
+    if envio.estado_entrega != ESTADO_POR_ROL[rol]:
+        return
+
+    restantes = [
+        ESTADO_POR_ROL[m.rol]
+        for m in envio.marcas.all()
+        if _ORDEN_ESTADOS.index(ESTADO_POR_ROL[m.rol])
+        < _ORDEN_ESTADOS.index(envio.estado_entrega)
+    ]
+
+    envio.estado_entrega = (
+        max(restantes, key=_ORDEN_ESTADOS.index)
+        if restantes
+        else Envio.EstadoEntrega.PENDIENTE
+    )
+    envio.save(update_fields=["estado_entrega", "actualizado_en"])

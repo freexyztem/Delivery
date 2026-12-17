@@ -9,6 +9,7 @@ import {
   crearViaje,
   eliminarGasto,
   eliminarViaje,
+  escanearCodigo,
   obtenerViaje,
   quitarStaff,
   type AsignacionStaff,
@@ -22,7 +23,9 @@ import {
 import { formatearFecha } from "../Services/etapas";
 import { ROLES_STAFF, nombreDe } from "../Services/usuarios";
 import Dinero from "./Dinero";
+import EscanerQR, { type RespuestaEscaneo } from "./EscanerQR";
 import FilaProducto from "./FilaProducto";
+import HojaQR from "./HojaQR";
 
 
 interface AdminViajesProps {
@@ -250,6 +253,9 @@ function TarjetaViaje({
 
   const [confirmar, setConfirmar] = useState(false);
   const [verProductos, setVerProductos] = useState(false);
+  const [imprimiendo, setImprimiendo] = useState(false);
+  const [escaneando, setEscaneando] = useState(false);
+  const [rolEscaneo, setRolEscaneo] = useState<string>(ROLES_STAFF[0].valor);
   const [abierto, setAbierto] = useState(false);
   const [error, setError] = useState("");
 
@@ -349,6 +355,37 @@ function TarjetaViaje({
       onGastos(gastos.filter((g) => g.id !== id));
       await refrescar();
     }, "No se pudo quitar el gasto.");
+
+
+  async function alEscanear(codigo: string): Promise<RespuestaEscaneo> {
+
+    try {
+
+      const { envio, ya_marcado } = await escanearCodigo(
+        accessToken,
+        onRefreshToken,
+        { codigo, viaje: viaje.id, rol: rolEscaneo }
+      );
+
+      onEnvio(envio);
+
+      const nombre =
+        productos.find((p) => p.id === envio.producto)?.nombre ?? envio.sku;
+
+      return {
+        ok: true,
+        texto: ya_marcado ? `${nombre} ya estaba marcado.` : `✓ ${nombre} marcado.`,
+      };
+
+    } catch (e) {
+
+      return {
+        ok: false,
+        texto: mensajeDe(e, "No se pudo marcar el producto."),
+      };
+
+    }
+  }
 
 
   const borrar = () =>
@@ -478,6 +515,55 @@ function TarjetaViaje({
 
       {verProductos && (
         <div className="clientes-viaje">
+
+          {susEnvios.length > 0 && (
+            <div className="acciones-producto">
+
+              <button
+                type="button"
+                className="boton-secundario"
+                onClick={() => setImprimiendo(true)}
+              >
+                Imprimir QR del viaje ({susEnvios.length})
+              </button>
+
+              <select
+                aria-label="Rol para escanear"
+                value={rolEscaneo}
+                onChange={(e) => setRolEscaneo(e.target.value)}
+              >
+                {ROLES_STAFF.map((r) => (
+                  <option key={r.valor} value={r.valor}>{r.texto}</option>
+                ))}
+              </select>
+
+              <button
+                type="button"
+                className="boton-camara"
+                onClick={() => setEscaneando(true)}
+              >
+                Escanear QR
+              </button>
+
+            </div>
+          )}
+
+          {imprimiendo && (
+            <HojaQR
+              etiquetas={[...susEnvios]
+                .sort((a, b) => a.sku.localeCompare(b.sku))
+                .map((e) => ({ sku: e.sku }))}
+              onTerminar={() => setImprimiendo(false)}
+            />
+          )}
+
+          {escaneando && (
+            <EscanerQR
+              titulo={`Escanear · ${ROLES_STAFF.find((r) => r.valor === rolEscaneo)?.texto}`}
+              onCodigo={alEscanear}
+              onCerrar={() => setEscaneando(false)}
+            />
+          )}
 
           {clientes.length === 0 && (
             <p className="suave">Este viaje aún no tiene productos.</p>

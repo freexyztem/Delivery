@@ -1203,3 +1203,183 @@ form.editar-usuario div,
   background: #fff;
   color: var(--color-principal);
 }
+
+/* ---- Checks, cámara y escáner QR ---- */
+.boton-check {
+  flex: 0 0 auto;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 2px solid var(--color-principal);
+  background: #fff;
+  color: transparent;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  padding: 0;
+}
+.boton-check.marcado {
+  background: var(--color-principal);
+  color: #fff;
+}
+.boton-check:disabled {
+  opacity: 0.5;
+}
+.barra-escaneo {
+  display: flex;
+  justify-content: center;
+  margin: 14px 0 4px;
+}
+.boton-camara {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--color-principal);
+  color: #fff;
+  padding: 12px 22px;
+  font: 700 16px var(--font-principal);
+  cursor: pointer;
+}
+.escaner {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  background: rgba(0, 0, 0, 0.6);
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+.escaner-caja {
+  width: min(100%, 420px);
+  max-height: 100%;
+  overflow: auto;
+  background: var(--tarjeta-clara);
+  color: var(--color-principal);
+  border-radius: 28px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.escaner-cabecera {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.escaner-video {
+  position: relative;
+  border-radius: 20px;
+  overflow: hidden;
+  background: #000;
+  aspect-ratio: 1 / 1;
+}
+.escaner-video video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.escaner-marco {
+  position: absolute;
+  inset: 18%;
+  border: 3px solid #fff;
+  border-radius: 16px;
+  box-shadow: 0 0 0 999px rgba(0, 0, 0, 0.25);
+}
+.escaner-ok,
+.escaner-fallo {
+  margin: 0;
+  text-align: center;
+  font-weight: 700;
+}
+.escaner-ok {
+  color: #1b6e3c;
+}
+.escaner-fallo {
+  color: #b3261e;
+}
+.escaner-manual {
+  display: flex;
+  gap: 8px;
+}
+.escaner-manual input {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* ---- Etiquetas QR para imprimir (hoja carta) ---- */
+#hoja-qr {
+  display: none;
+}
+.hoja-pagina {
+  width: 8.5in;
+  height: 10.99in;
+  padding: 0.25in 0.25in 0;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: repeat(8, 1in);
+  grid-auto-rows: 1.5in;
+  align-content: start;
+  overflow: hidden;
+  break-after: page;
+  page-break-after: always;
+  background: #fff;
+}
+.hoja-pagina:last-child {
+  break-after: auto;
+  page-break-after: auto;
+}
+.etiqueta-qr {
+  width: 1in;
+  height: 1.5in;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+.etiqueta-qr svg {
+  display: block;
+  width: 1in;
+  height: 1in;
+}
+.etiqueta-qr span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1in;
+  height: 0.5in;
+  font: 700 8pt/1 "Courier New", monospace;
+  color: #000;
+  white-space: nowrap;
+}
+@page {
+  size: 8.5in 11in;
+  margin: 0;
+}
+@media print {
+  html,
+  body {
+    margin: 0;
+    background: #fff;
+  }
+  body > *:not(#hoja-qr) {
+    display: none !important;
+  }
+  #hoja-qr {
+    display: block;
+  }
+}
+
+.marcas-roles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 10px;
+}
+.marca-rol {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+}

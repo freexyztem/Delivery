@@ -1,7 +1,8 @@
 from rest_framework.views import APIView
 from rest_framework.response import Response
 from rest_framework import status, viewsets
-from rest_framework.exceptions import PermissionDenied
+from rest_framework.decorators import action
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
@@ -18,6 +19,8 @@ from .models import (
     Producto,
     Envio,
     Mensaje,
+    marcar_envio,
+    desmarcar_envio,
 )
 
 from .permissions import (
@@ -286,9 +289,95 @@ class EnvioViewSet(VistaPorRol):
         "viaje",
         "producto",
         "producto__cliente",
-    ).all()
+    ).prefetch_related("marcas").all()
 
     serializer_class = EnvioSerializer
+
+    def get_permissions(self):
+        # Marcar y escanear los pueden hacer también el staff asignado.
+        if self.action in ("marcar", "escanear"):
+            return [IsAuthenticated()]
+        return super().get_permissions()
+
+    @staticmethod
+    def _validar_rol(user, viaje_id, rol):
+        """El admin puede marcar cualquier rol; el staff, solo el suyo."""
+
+        if rol not in StaffViaje.Rol.values:
+            raise ValidationError({"rol": "Rol no válido."})
+
+        if user.is_superuser:
+            return
+
+        if not StaffViaje.objects.filter(
+            usuario=user, viaje_id=viaje_id, rol=rol
+        ).exists():
+            raise PermissionDenied("No tienes ese rol asignado en este viaje.")
+
+    @staticmethod
+    def _validar_marcable(envio):
+        if not (envio.aprobado and envio.activo and not envio.rechazado):
+            raise ValidationError(
+                {"detail": "Este producto no está aprobado o está desactivado."}
+            )
+
+    @action(detail=True, methods=["post"])
+    def marcar(self, request, pk=None):
+
+        if not request.user.is_staff:
+            raise PermissionDenied()
+
+        envio = self.get_object()
+        rol = request.data.get("rol")
+        marcado = bool(request.data.get("marcado", True))
+
+        self._validar_rol(request.user, envio.viaje_id, rol)
+
+        with transaction.atomic():
+            if marcado:
+                self._validar_marcable(envio)
+                marcar_envio(envio, rol, request.user)
+            else:
+                desmarcar_envio(envio, rol)
+
+        envio.refresh_from_db()
+
+        return Response(self.get_serializer(envio).data)
+
+    @action(detail=False, methods=["post"])
+    def escanear(self, request):
+
+        if not request.user.is_staff:
+            raise PermissionDenied()
+
+        codigo = str(request.data.get("codigo", "")).strip()
+        rol = request.data.get("rol")
+
+        try:
+            viaje_id = int(request.data.get("viaje"))
+        except (TypeError, ValueError):
+            raise ValidationError({"viaje": "Indica el viaje."})
+
+        self._validar_rol(request.user, viaje_id, rol)
+
+        envio = self.get_queryset().filter(viaje_id=viaje_id, sku=codigo).first()
+
+        if envio is None:
+            return Response(
+                {"detail": "Ese código no corresponde a un producto de este viaje."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        self._validar_marcable(envio)
+
+        with transaction.atomic():
+            nuevo = marcar_envio(envio, rol, request.user, escaneado=True)
+
+        envio.refresh_from_db()
+
+        datos = self.get_serializer(envio).data
+
+        return Response({"envio": datos, "ya_marcado": not nuevo})
 
     def filtrar_staff(self, queryset, user):
         # El staff solo trabaja con los productos ya aprobados.

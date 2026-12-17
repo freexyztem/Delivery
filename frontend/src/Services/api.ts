@@ -13,6 +13,8 @@ export interface Envio {
   producto: number;
   cliente: number;
   cliente_nombre?: string;
+  // Roles que ya marcaron el check de este producto.
+  marcas: string[];
   sku: string;
   qr_token: string;
   peso: string;
@@ -667,6 +669,33 @@ export const actualizarEnvio = (
   id: number,
   datos: DatosEnvio
 ) => pedir<Envio>(`envios/${id}/`, t, r, { method: "PATCH", datos });
+
+export const marcarEnvio = (
+  t: string,
+  r: OnRefresh,
+  id: number,
+  rol: string,
+  marcado: boolean
+) =>
+  pedir<Envio>(`envios/${id}/marcar/`, t, r, {
+    method: "POST",
+    datos: { rol, marcado },
+  });
+
+export interface ResultadoEscaneo {
+  envio: Envio;
+  ya_marcado: boolean;
+}
+
+export const escanearCodigo = (
+  t: string,
+  r: OnRefresh,
+  datos: { codigo: string; viaje: number; rol: string }
+) =>
+  pedir<ResultadoEscaneo>("envios/escanear/", t, r, {
+    method: "POST",
+    datos,
+  });
 
 export const eliminarEnvio = (t: string, r: OnRefresh, id: number) =>
   pedir<null>(`envios/${id}/`, t, r, { method: "DELETE" });

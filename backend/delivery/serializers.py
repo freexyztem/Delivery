@@ -379,6 +379,12 @@ class EnvioSerializer(CamposSoloAdminMixin, serializers.ModelSerializer):
 
     cliente_nombre = serializers.SerializerMethodField()
 
+    # Roles que ya marcaron el check de este producto.
+    marcas = serializers.SerializerMethodField()
+
+    def get_marcas(self, envio):
+        return [m.rol for m in envio.marcas.all()]
+
     def get_cliente_nombre(self, envio):
         cliente = envio.producto.cliente
         return cliente.get_full_name().strip() or cliente.username
@@ -416,6 +422,7 @@ class EnvioSerializer(CamposSoloAdminMixin, serializers.ModelSerializer):
             "producto",
             "cliente",
             "cliente_nombre",
+            "marcas",
             "sku",
             "qr_token",
             "peso",
@@ -448,6 +455,7 @@ class EnvioSerializer(CamposSoloAdminMixin, serializers.ModelSerializer):
             "qr_token",
             "cliente",
             "cliente_nombre",
+            "marcas",
             "estado_pago",
             "monto_total",
             "creado_en",

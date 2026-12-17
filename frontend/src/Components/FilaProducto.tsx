@@ -4,6 +4,7 @@ import {
   ErrorDeValidacion,
   actualizarEnvio,
   eliminarEnvio,
+  marcarEnvio,
   type DatosEnvio,
   type Envio,
   type Producto,
@@ -13,7 +14,9 @@ import {
 } from "../Services/api";
 import { textoDeCategoria } from "../Services/categorias";
 import { ETAPAS } from "../Services/etapas";
-import { nombreDe } from "../Services/usuarios";
+import { ROLES_STAFF, nombreDe } from "../Services/usuarios";
+import BotonCheck from "./BotonCheck";
+import HojaQR from "./HojaQR";
 import Dinero from "./Dinero";
 import IconoCategoria from "./IconoCategoria";
 
@@ -206,6 +209,7 @@ export default function FilaProducto({
   const [ocupado, setOcupado] = useState(false);
   const [desplegado, setDesplegado] = useState(false);
   const [accion, setAccion] = useState<"" | "rechazar" | "eliminar">("");
+  const [imprimiendo, setImprimiendo] = useState(false);
   const [motivo, setMotivo] = useState("");
 
 
@@ -229,6 +233,29 @@ export default function FilaProducto({
           ? Object.values(e.campos)[0]
           : "No se pudo guardar el cambio."
       );
+
+    } finally {
+
+      setOcupado(false);
+
+    }
+  }
+
+
+  async function marcar(rol: string, marcado: boolean) {
+
+    setOcupado(true);
+    setError("");
+
+    try {
+
+      onCambio(
+        await marcarEnvio(accessToken, onRefreshToken, envio.id, rol, marcado)
+      );
+
+    } catch {
+
+      setError("No se pudo cambiar la marca.");
 
     } finally {
 
@@ -337,6 +364,22 @@ export default function FilaProducto({
 
       </div>
 
+      {envio.aprobado && envio.activo && !envio.rechazado && (
+        <div className="marcas-roles" role="group" aria-label="Checks por rol">
+          {ROLES_STAFF.map((r) => (
+            <div key={r.valor} className="marca-rol">
+              <BotonCheck
+                marcado={envio.marcas.includes(r.valor)}
+                etiqueta={`${r.texto}: ${producto?.nombre ?? "producto"}`}
+                deshabilitado={ocupado}
+                onCambiar={(m) => marcar(r.valor, m)}
+              />
+              <span>{r.texto}</span>
+            </div>
+          ))}
+        </div>
+      )}
+
       <div className="acciones-producto">
 
         {!envio.rechazado && (
@@ -359,6 +402,14 @@ export default function FilaProducto({
           onClick={() => cambiar({ activo: !envio.activo })}
         >
           {envio.activo ? "Desactivar" : "Activar"}
+        </button>
+
+        <button
+          type="button"
+          className="boton-secundario"
+          onClick={() => setImprimiendo(true)}
+        >
+          Imprimir QR
         </button>
 
         <button
@@ -407,6 +458,13 @@ export default function FilaProducto({
       )}
 
       {error && <p className="error" role="alert">{error}</p>}
+
+      {imprimiendo && (
+        <HojaQR
+          etiquetas={[{ sku: envio.sku }]}
+          onTerminar={() => setImprimiendo(false)}
+        />
+      )}
 
       {desplegado && (
         <FormularioPrecio

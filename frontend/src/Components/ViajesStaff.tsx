@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 
 import {
+  escanearCodigo,
+  marcarEnvio,
   obtenerEnvios,
   obtenerProductos,
   obtenerStaff,
@@ -12,7 +14,9 @@ import {
 } from "../Services/api";
 import { ETAPAS, etapaDe, formatearFecha } from "../Services/etapas";
 import { ROLES_STAFF } from "../Services/usuarios";
+import BotonCheck from "./BotonCheck";
 import Cargando from "./Cargando";
+import EscanerQR, { type RespuestaEscaneo } from "./EscanerQR";
 import IconoCategoria from "./IconoCategoria";
 import Progreso from "./Progreso";
 
@@ -38,6 +42,9 @@ export default function ViajesStaff({
   const [abiertos, setAbiertos] = useState<Record<number, boolean>>({});
   // Rol elegido; "" = el primero en el que tiene viajes.
   const [rolElegido, setRolElegido] = useState("");
+  // Viaje con la cámara abierta.
+  const [escaneando, setEscaneando] = useState<number | null>(null);
+  const [errorMarca, setErrorMarca] = useState("");
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
 
@@ -95,6 +102,67 @@ export default function ViajesStaff({
         <p className="error" role="alert">{error}</p>
       </section>
     );
+  }
+
+
+  function reemplazar(nuevo: Envio) {
+    setEnvios((anteriores) =>
+      anteriores.map((e) => (e.id === nuevo.id ? nuevo : e))
+    );
+  }
+
+
+  async function marcarAMano(envio: Envio, rolActual: string, marcado: boolean) {
+
+    setErrorMarca("");
+
+    try {
+      reemplazar(
+        await marcarEnvio(accessToken, onRefreshToken, envio.id, rolActual, marcado)
+      );
+    } catch {
+      setErrorMarca("No se pudo cambiar la marca. Inténtalo de nuevo.");
+    }
+  }
+
+
+  async function alEscanear(
+    viajeId: number,
+    rolActual: string,
+    codigo: string
+  ): Promise<RespuestaEscaneo> {
+
+    try {
+
+      const { envio, ya_marcado } = await escanearCodigo(
+        accessToken,
+        onRefreshToken,
+        { codigo, viaje: viajeId, rol: rolActual }
+      );
+
+      reemplazar(envio);
+
+      const nombre =
+        productos.find((p) => p.id === envio.producto)?.nombre ?? envio.sku;
+
+      return {
+        ok: true,
+        texto: ya_marcado
+          ? `${nombre} ya estaba marcado.`
+          : `✓ ${nombre} marcado.`,
+      };
+
+    } catch (e) {
+
+      return {
+        ok: false,
+        texto:
+          e instanceof Error && !e.message.startsWith("Error ")
+            ? e.message
+            : "No se pudo marcar el producto.",
+      };
+
+    }
   }
 
 
@@ -179,6 +247,35 @@ export default function ViajesStaff({
               </button>
             </div>
 
+            {abierto && lista.length > 0 && (
+              <div className="barra-escaneo">
+                <button
+                  type="button"
+                  className="boton-camara"
+                  aria-label="Escanear QR"
+                  onClick={() => setEscaneando(viaje.id)}
+                >
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M4 8h3l1.500-2.500h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z" />
+                    <circle cx="12" cy="13.500" r="3.500" />
+                  </svg>
+                  <span>Escanear QR</span>
+                </button>
+              </div>
+            )}
+
+            {abierto && errorMarca && (
+              <p className="error" role="alert">{errorMarca}</p>
+            )}
+
+            {escaneando === viaje.id && (
+              <EscanerQR
+                titulo={`Escanear · ${ROLES_STAFF.find((r) => r.valor === rol)?.texto}`}
+                onCodigo={(codigo) => alEscanear(viaje.id, rol, codigo)}
+                onCerrar={() => setEscaneando(null)}
+              />
+            )}
+
             {abierto && lista.length === 0 && (
               <p className="viaje-vacio">No hay productos aprobados en este viaje.</p>
             )}
@@ -210,6 +307,12 @@ export default function ViajesStaff({
                           <small> lb</small>
                         </span>
                       </div>
+
+                      <BotonCheck
+                        marcado={envio.marcas.includes(rol)}
+                        etiqueta={`Marcar ${producto?.nombre ?? "producto"}`}
+                        onCambiar={(m) => marcarAMano(envio, rol, m)}
+                      />
 
                     </li>
                   );
