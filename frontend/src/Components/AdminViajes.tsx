@@ -36,6 +36,7 @@ interface AdminViajesProps {
   envios: Envio[];
   productos: Producto[];
   onEnvio: (envio: Envio) => void;
+  onEnvioEliminado: (envio: Envio) => void;
   onTarifa: (tarifa: Tarifa) => void;
   onViaje: (viaje: Viaje) => void;
   onViajeEliminado: (id: number) => void;
@@ -224,6 +225,7 @@ function TarjetaViaje({
   envios,
   productos,
   onEnvio,
+  onEnvioEliminado,
   onViaje,
   onViajeEliminado,
   onAsignaciones,
@@ -251,15 +253,17 @@ function TarjetaViaje({
   const [abierto, setAbierto] = useState(false);
   const [error, setError] = useState("");
 
-  const susEnvios = envios.filter((e) => e.viaje === viaje.id);
+  const todosSusEnvios = envios.filter((e) => e.viaje === viaje.id);
+  // Los rechazados y desactivados no cuentan.
+  const susEnvios = todosSusEnvios.filter((e) => e.activo && !e.rechazado);
   const porAprobar = susEnvios.filter((e) => !e.aprobado).length;
 
   // Un cliente por bloque, con sus productos de este viaje.
-  const clientes = Array.from(new Set(susEnvios.map((e) => e.cliente)))
+  const clientes = Array.from(new Set(todosSusEnvios.map((e) => e.cliente)))
     .map((id) => ({
       id,
       usuario: usuarios.find((u) => u.id === id),
-      envios: susEnvios.filter((e) => e.cliente === id),
+      envios: todosSusEnvios.filter((e) => e.cliente === id),
     }))
     .sort((a, b) =>
       (a.usuario ? nombreDe(a.usuario) : "").localeCompare(
@@ -500,6 +504,7 @@ function TarjetaViaje({
                     tarifas={tarifas}
                     sinCliente
                     onCambio={onEnvio}
+                    onEliminado={onEnvioEliminado}
                   />
                 ))}
               </ul>

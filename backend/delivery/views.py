@@ -292,10 +292,38 @@ class EnvioViewSet(VistaPorRol):
 
     def filtrar_staff(self, queryset, user):
         # El staff solo trabaja con los productos ya aprobados.
-        return queryset.filter(viaje_id__in=self.viajes_de(user), aprobado=True)
+        return queryset.filter(
+            viaje_id__in=self.viajes_de(user),
+            aprobado=True,
+            activo=True,
+            rechazado=False,
+        )
 
     def filtrar_cliente(self, queryset, user):
-        return queryset.filter(producto__cliente=user)
+        # Los desactivados dejan de salir; los rechazados sí, con su motivo.
+        return queryset.filter(producto__cliente=user, activo=True)
+
+    def destroy(self, request, *args, **kwargs):
+
+        envio = self.get_object()
+        producto = envio.producto
+
+        try:
+            with transaction.atomic():
+                envio.delete()
+                # El producto no tiene sentido sin su envío.
+                if not producto.envios.exists():
+                    producto.delete()
+        except ProtectedError:
+            return Response(
+                {
+                    "detail": "Este producto tiene datos asociados y no se "
+                    "puede eliminar. Desactívalo en su lugar."
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 # ============================================================

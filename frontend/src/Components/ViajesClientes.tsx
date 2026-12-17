@@ -291,12 +291,14 @@ function ViajesClientes({
                         </span>
 
                         <span className="envio-estado">
-                          {envio.aprobado
-                            ? ETAPAS[etapa].texto
-                            : "pendiente de aprobación"}
+                          {envio.rechazado
+                            ? `rechazado${envio.motivo_rechazo ? `: ${envio.motivo_rechazo}` : ""}`
+                            : envio.aprobado
+                              ? ETAPAS[etapa].texto
+                              : "pendiente de aprobación"}
                         </span>
 
-                        <Progreso etapa={etapa} />
+                        {!envio.rechazado && <Progreso etapa={etapa} />}
 
                       </div>
 

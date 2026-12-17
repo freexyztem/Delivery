@@ -21,6 +21,7 @@ interface AdminProductosProps {
   usuarios: Usuario[];
   tarifas: Tarifa[];
   onCambio: (envio: Envio) => void;
+  onEliminado: (envio: Envio) => void;
 
   // Tras añadir un producto hay que volver a pedir los datos.
   onCreado: () => void;
@@ -40,13 +41,30 @@ export default function AdminProductos({
   usuarios,
   tarifas,
   onCambio,
+  onEliminado,
   onCreado,
 }: AdminProductosProps) {
 
-  const [soloPendientes, setSoloPendientes] = useState(false);
+  const [filtro, setFiltro] = useState<"todos" | "pendientes" | "rechazados" | "inactivos">("todos");
   const [anadiendo, setAnadiendo] = useState(false);
 
-  const pendientes = envios.filter((envio) => !envio.aprobado).length;
+  // "Todos" solo lleva los productos en curso: sin rechazar ni desactivar.
+  const enCurso = (e: Envio) => e.activo && !e.rechazado;
+  const cuentas = {
+    todos: envios.filter(enCurso).length,
+    pendientes: envios.filter((e) => enCurso(e) && !e.aprobado).length,
+    rechazados: envios.filter((e) => e.activo && e.rechazado).length,
+    inactivos: envios.filter((e) => !e.activo).length,
+  };
+
+  const coincide = (e: Envio) =>
+    filtro === "todos"
+      ? enCurso(e)
+      : filtro === "pendientes"
+        ? enCurso(e) && !e.aprobado
+        : filtro === "rechazados"
+          ? e.activo && e.rechazado
+          : !e.activo;
 
 
   if (anadiendo) {
@@ -62,7 +80,7 @@ export default function AdminProductos({
           onCancelar={() => setAnadiendo(false)}
           onCreado={() => {
             setAnadiendo(false);
-            setSoloPendientes(true);
+            setFiltro("pendientes");
             onCreado();
           }}
         />
@@ -78,7 +96,7 @@ export default function AdminProductos({
       viaje,
       envios: envios.filter(
         (envio) =>
-          envio.viaje === viaje.id && (!soloPendientes || !envio.aprobado)
+          envio.viaje === viaje.id && coincide(envio)
       ),
     }))
     .filter((grupo) => grupo.envios.length > 0);
@@ -88,20 +106,24 @@ export default function AdminProductos({
     <div className="admin-productos">
 
       <div className="filtros" role="group" aria-label="Filtro">
-        <button
-          type="button"
-          className={!soloPendientes ? "filtro activo" : "filtro"}
-          onClick={() => setSoloPendientes(false)}
-        >
-          Todos ({envios.length})
-        </button>
-        <button
-          type="button"
-          className={soloPendientes ? "filtro activo" : "filtro"}
-          onClick={() => setSoloPendientes(true)}
-        >
-          Por aprobar ({pendientes})
-        </button>
+        {(
+          [
+            ["todos", "Todos"],
+            ["pendientes", "Por aprobar"],
+            ["rechazados", "Rechazados"],
+            ["inactivos", "Desactivados"],
+          ] as const
+        ).map(([id, texto]) => (
+          <button
+            key={id}
+            type="button"
+            className={filtro === id ? "filtro activo" : "filtro"}
+            aria-pressed={filtro === id}
+            onClick={() => setFiltro(id)}
+          >
+            {texto} ({cuentas[id]})
+          </button>
+        ))}
         <button
           type="button"
           className="filtro anadir"
@@ -113,7 +135,7 @@ export default function AdminProductos({
 
       {grupos.length === 0 && (
         <p className="vacio">
-          {soloPendientes ? "No hay productos por aprobar." : "Aún no hay productos."}
+          {filtro === "todos" ? "Aún no hay productos." : "No hay productos en esta lista."}
         </p>
       )}
 
@@ -136,6 +158,7 @@ export default function AdminProductos({
                 cliente={usuarios.find((u) => u.id === envio.cliente)}
                 tarifas={tarifas}
                 onCambio={onCambio}
+                onEliminado={onEliminado}
               />
             ))}
 

@@ -132,6 +132,14 @@ class Viaje(models.Model):
 
         return f"Viaje #{self.id} - {self.fecha}"
 
+    def envios_validos(self):
+        """
+        Productos que cuentan en los totales: ni rechazados ni
+        desactivados.
+        """
+
+        return self.envios.filter(activo=True, rechazado=False)
+
     @property
     def peso_total(self):
         """
@@ -146,7 +154,7 @@ class Viaje(models.Model):
         """
 
         return sum(
-            (envio.peso for envio in self.envios.all()),
+            (envio.peso for envio in self.envios_validos()),
             Decimal("0.00"),
         )
 
@@ -157,7 +165,7 @@ class Viaje(models.Model):
         """
 
         return sum(
-            (envio.monto_total for envio in self.envios.all()),
+            (envio.monto_total for envio in self.envios_validos()),
             Decimal("0.00"),
         )
 
@@ -170,7 +178,7 @@ class Viaje(models.Model):
         """
 
         de_envios = sum(
-            (envio.costos for envio in self.envios.all()),
+            (envio.costos for envio in self.envios_validos()),
             Decimal("0.00"),
         )
 
@@ -188,13 +196,13 @@ class Viaje(models.Model):
         """
 
         return sum(
-            (envio.fee_total for envio in self.envios.all()),
+            (envio.fee_total for envio in self.envios_validos()),
             Decimal("0.00"),
         )
 
     @property
     def cantidad_envios(self):
-        return self.envios.count()
+        return self.envios_validos().count()
 
     @property
     def ganancia(self):
@@ -491,6 +499,15 @@ class Envio(models.Model):
     # Un producto que añade el cliente no se envía hasta que el
     # administrador lo aprueba.
     aprobado = models.BooleanField(default=False)
+
+    # Un producto desactivado deja de aparecer a clientes y staff y no
+    # cuenta en los totales; el administrador puede reactivarlo.
+    activo = models.BooleanField(default=True)
+
+    # Un producto rechazado no se envía; el cliente ve el motivo.
+    rechazado = models.BooleanField(default=False)
+
+    motivo_rechazo = models.CharField(max_length=200, blank=True)
 
     estado_entrega = models.CharField(
         max_length=20,

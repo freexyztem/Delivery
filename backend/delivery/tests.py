@@ -1040,3 +1040,70 @@ class StaffSinPreciosTest(DatosBase, APITestCase):
             self.assertIn("monto_total", fila)
         self.client.force_authenticate(self.admin)
         self.assertEqual(len(self.client.get("/api/tarifas/").data), 1)
+
+
+class RechazarDesactivarEliminarTest(DatosBase, APITestCase):
+
+    def setUp(self):
+        self.client.force_authenticate(self.admin)
+        self.url = f"/api/envios/{self.envio_ana.id}/"
+
+    def test_rechazar_con_motivo(self):
+        r = self.client.patch(
+            self.url, {"rechazado": True, "motivo_rechazo": "Prohibido"}, format="json"
+        )
+        self.assertEqual(r.status_code, 200)
+        self.assertTrue(r.data["rechazado"])
+        self.assertFalse(r.data["aprobado"])
+        self.assertEqual(r.data["estado_entrega"], "PENDIENTE")
+        # El cliente lo ve rechazado con su motivo.
+        self.client.force_authenticate(self.ana)
+        fila = self.client.get("/api/envios/").data[0]
+        self.assertTrue(fila["rechazado"])
+        self.assertEqual(fila["motivo_rechazo"], "Prohibido")
+        # El staff ya no lo ve.
+        self.client.force_authenticate(self.staff)
+        self.assertEqual(self.client.get("/api/envios/").data, [])
+
+    def test_aprobar_un_rechazado_lo_reactiva(self):
+        self.client.patch(self.url, {"rechazado": True}, format="json")
+        r = self.client.patch(self.url, {"aprobado": True, "peso": "2"}, format="json")
+        self.assertEqual(r.status_code, 200)
+        self.assertFalse(r.data["rechazado"])
+        self.assertTrue(r.data["aprobado"])
+
+    def test_desactivar_oculta_y_no_cuenta(self):
+        antes = self.client.get(f"/api/viajes/{self.viaje_ana.id}/").data
+        self.assertEqual(antes["cantidad_envios"], 1)
+        r = self.client.patch(self.url, {"activo": False}, format="json")
+        self.assertEqual(r.status_code, 200)
+        despues = self.client.get(f"/api/viajes/{self.viaje_ana.id}/").data
+        self.assertEqual(despues["cantidad_envios"], 0)
+        self.assertEqual(Decimal(despues["peso_total"]), Decimal("0"))
+        # El admin sigue viéndolo; cliente y staff no.
+        self.assertEqual(len(self.client.get("/api/envios/").data), 2)
+        for quien in (self.ana, self.staff):
+            self.client.force_authenticate(quien)
+            ids = [e["id"] for e in self.client.get("/api/envios/").data]
+            self.assertNotIn(self.envio_ana.id, ids)
+        # Reactivar.
+        self.client.force_authenticate(self.admin)
+        self.client.patch(self.url, {"activo": True}, format="json")
+        self.assertEqual(
+            self.client.get(f"/api/viajes/{self.viaje_ana.id}/").data["cantidad_envios"], 1
+        )
+
+    def test_eliminar_borra_envio_y_producto(self):
+        producto = self.envio_ana.producto
+        r = self.client.delete(self.url)
+        self.assertEqual(r.status_code, 204)
+        self.assertFalse(Envio.objects.filter(pk=self.envio_ana.pk).exists())
+        self.assertFalse(Producto.objects.filter(pk=producto.pk).exists())
+
+    def test_solo_el_admin_modifica_o_borra(self):
+        for quien in (self.staff, self.ana):
+            self.client.force_authenticate(quien)
+            self.assertEqual(
+                self.client.patch(self.url, {"activo": False}, format="json").status_code, 403
+            )
+            self.assertEqual(self.client.delete(self.url).status_code, 403)

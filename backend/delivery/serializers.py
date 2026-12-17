@@ -427,6 +427,9 @@ class EnvioSerializer(CamposSoloAdminMixin, serializers.ModelSerializer):
             "fee_cuenta_premium",
             "precio_fijo",
             "aprobado",
+            "activo",
+            "rechazado",
+            "motivo_rechazo",
             "estado_entrega",
             "estado_pago",
             "subtotal",
@@ -479,6 +482,18 @@ class EnvioSerializer(CamposSoloAdminMixin, serializers.ModelSerializer):
             Envio(**datos).clean()
         except ErrorDjango as error:
             raise serializers.ValidationError(error.message_dict)
+
+        # Rechazar deja el producto sin aprobar y en su primera etapa.
+        if attrs.get("rechazado"):
+            attrs["aprobado"] = False
+            attrs["estado_entrega"] = Envio.EstadoEntrega.PENDIENTE
+        elif attrs.get("aprobado") and self.instance and self.instance.rechazado:
+            # Aprobar un producto rechazado lo vuelve a aceptar.
+            attrs["rechazado"] = False
+            attrs["motivo_rechazo"] = ""
+
+        if attrs.get("rechazado") is False:
+            attrs.setdefault("motivo_rechazo", "")
 
         # Un producto sin aprobar no avanza de su primera etapa.
         aprobado = attrs.get(

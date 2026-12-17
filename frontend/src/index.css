@@ -1086,3 +1086,32 @@ form.editar-usuario div,
   font-size: 13px;
   opacity: 0.8;
 }
+
+/* ---- Rechazar, desactivar y eliminar productos ---- */
+.fila-producto.inactivo {
+  opacity: 0.6;
+}
+.etiqueta {
+  display: inline-block;
+  align-self: flex-start;
+  background: rgba(0, 0, 0, 0.08);
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 12px;
+}
+.etiqueta.rechazado {
+  background: #fde7e5;
+  color: #b3261e;
+}
+.acciones-producto,
+.confirmar-accion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.confirmar-accion input {
+  flex: 1 1 160px;
+  min-width: 0;
+}

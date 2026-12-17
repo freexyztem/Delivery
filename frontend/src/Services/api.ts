@@ -24,6 +24,9 @@ export interface Envio {
   fee_cuenta_premium: string;
   precio_fijo: string;
   aprobado: boolean;
+  activo: boolean;
+  rechazado: boolean;
+  motivo_rechazo: string;
   estado_entrega: string;
   estado_pago: string;
   subtotal: string;
@@ -537,6 +540,9 @@ export type DatosEnvio = Partial<
   Pick<
     Envio,
     | "aprobado"
+    | "activo"
+    | "rechazado"
+    | "motivo_rechazo"
     | "estado_entrega"
     | "peso"
     | "precio_fijo"
@@ -661,6 +667,9 @@ export const actualizarEnvio = (
   id: number,
   datos: DatosEnvio
 ) => pedir<Envio>(`envios/${id}/`, t, r, { method: "PATCH", datos });
+
+export const eliminarEnvio = (t: string, r: OnRefresh, id: number) =>
+  pedir<null>(`envios/${id}/`, t, r, { method: "DELETE" });
 
 export const obtenerMensajes = (t: string, r: OnRefresh) =>
   pedir<Mensaje[]>("mensajes/", t, r);

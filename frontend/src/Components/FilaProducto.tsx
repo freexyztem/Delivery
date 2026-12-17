@@ -3,6 +3,7 @@ import { useState } from "react";
 import {
   ErrorDeValidacion,
   actualizarEnvio,
+  eliminarEnvio,
   type DatosEnvio,
   type Envio,
   type Producto,
@@ -182,6 +183,7 @@ interface FilaProductoProps {
   tarifas: Tarifa[];
   // Con el envío ya guardado en el servidor.
   onCambio: (envio: Envio) => void;
+  onEliminado: (envio: Envio) => void;
   // Oculta el nombre del cliente (cuando ya se agrupa por cliente).
   sinCliente?: boolean;
 }
@@ -196,12 +198,15 @@ export default function FilaProducto({
   cliente,
   tarifas,
   onCambio,
+  onEliminado,
   sinCliente = false,
 }: FilaProductoProps) {
 
   const [error, setError] = useState("");
   const [ocupado, setOcupado] = useState(false);
   const [desplegado, setDesplegado] = useState(false);
+  const [accion, setAccion] = useState<"" | "rechazar" | "eliminar">("");
+  const [motivo, setMotivo] = useState("");
 
 
   async function cambiar(datos: DatosEnvio) {
@@ -233,8 +238,37 @@ export default function FilaProducto({
   }
 
 
+  async function eliminar() {
+
+    setOcupado(true);
+    setError("");
+
+    try {
+
+      await eliminarEnvio(accessToken, onRefreshToken, envio.id);
+      onEliminado(envio);
+
+    } catch (e) {
+
+      setError(
+        e instanceof Error && !e.message.startsWith("Error ")
+          ? e.message
+          : "No se pudo eliminar el producto."
+      );
+      setAccion("");
+
+    } finally {
+
+      setOcupado(false);
+
+    }
+  }
+
+
+  const inactivo = !envio.activo;
+
   return (
-    <li className="fila-producto">
+    <li className={inactivo ? "fila-producto inactivo" : "fila-producto"}>
 
       <div className="fila-admin">
 
@@ -263,11 +297,19 @@ export default function FilaProducto({
             <span className="suave">{producto.descripcion}</span>
           )}
 
+          {inactivo && <span className="etiqueta">Desactivado</span>}
+
+          {envio.rechazado && (
+            <span className="etiqueta rechazado">
+              Rechazado{envio.motivo_rechazo ? `: ${envio.motivo_rechazo}` : ""}
+            </span>
+          )}
+
         </div>
 
         <div className="fila-acciones">
 
-          {envio.aprobado && (
+          {envio.aprobado && !inactivo && (
             <select
               aria-label={`Estado de ${producto?.nombre ?? "producto"}`}
               value={envio.estado_entrega}
@@ -294,6 +336,75 @@ export default function FilaProducto({
         </div>
 
       </div>
+
+      <div className="acciones-producto">
+
+        {!envio.rechazado && (
+          <button
+            type="button"
+            className="boton-secundario"
+            onClick={() => {
+              setAccion(accion === "rechazar" ? "" : "rechazar");
+              setDesplegado(false);
+            }}
+          >
+            Rechazar
+          </button>
+        )}
+
+        <button
+          type="button"
+          className="boton-secundario"
+          disabled={ocupado}
+          onClick={() => cambiar({ activo: !envio.activo })}
+        >
+          {envio.activo ? "Desactivar" : "Activar"}
+        </button>
+
+        <button
+          type="button"
+          className="boton-peligro"
+          onClick={() => setAccion(accion === "eliminar" ? "" : "eliminar")}
+        >
+          Eliminar
+        </button>
+
+      </div>
+
+      {accion === "rechazar" && (
+        <div className="confirmar-accion">
+          <input
+            aria-label="Motivo del rechazo"
+            placeholder="Motivo (opcional)"
+            maxLength={200}
+            value={motivo}
+            onChange={(e) => setMotivo(e.target.value)}
+          />
+          <button
+            type="button"
+            className="boton-peligro"
+            disabled={ocupado}
+            onClick={() => {
+              cambiar({ rechazado: true, motivo_rechazo: motivo.trim() });
+              setAccion("");
+            }}
+          >
+            Confirmar rechazo
+          </button>
+        </div>
+      )}
+
+      {accion === "eliminar" && (
+        <div className="confirmar-accion">
+          <span>¿Eliminar este producto definitivamente?</span>
+          <button type="button" className="boton-secundario" onClick={() => setAccion("")}>
+            No
+          </button>
+          <button type="button" className="boton-peligro" disabled={ocupado} onClick={eliminar}>
+            Sí, eliminar
+          </button>
+        </div>
+      )}
 
       {error && <p className="error" role="alert">{error}</p>}
 

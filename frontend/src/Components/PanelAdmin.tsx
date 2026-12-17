@@ -102,6 +102,27 @@ export default function PanelAdmin({
   );
 
 
+  const alEliminarEnvio = useCallback(
+    async (eliminado: Envio) => {
+
+      setEnvios((anteriores) => anteriores.filter((e) => e.id !== eliminado.id));
+
+      try {
+
+        const viaje = await obtenerViaje(accessToken, onRefreshToken, eliminado.viaje);
+
+        setViajes((anteriores) =>
+          anteriores.map((v) => (v.id === viaje.id ? viaje : v))
+        );
+
+      } catch {
+        // Los totales se corrigen al recargar.
+      }
+    },
+    [accessToken, onRefreshToken]
+  );
+
+
   useEffect(() => {
 
     async function cargar() {
@@ -212,6 +233,7 @@ export default function PanelAdmin({
           usuarios={usuarios}
           tarifas={tarifas}
           onCambio={alCambiarEnvio}
+          onEliminado={alEliminarEnvio}
           onCreado={recargarProductos}
         />
       )}
@@ -228,6 +250,7 @@ export default function PanelAdmin({
           envios={envios}
           productos={productos}
           onEnvio={alCambiarEnvio}
+          onEnvioEliminado={alEliminarEnvio}
           onTarifa={(t) => setTarifas([...tarifas, t])}
           onViaje={(v) =>
             setViajes(
