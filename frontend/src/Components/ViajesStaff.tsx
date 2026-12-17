@@ -14,6 +14,7 @@ import { ETAPAS, etapaDe, formatearFecha } from "../Services/etapas";
 import { ROLES_STAFF } from "../Services/usuarios";
 import Cargando from "./Cargando";
 import IconoCategoria from "./IconoCategoria";
+import Progreso from "./Progreso";
 
 
 interface ViajesStaffProps {
@@ -35,6 +36,8 @@ export default function ViajesStaff({
   const [productos, setProductos] = useState<Producto[]>([]);
   const [asignaciones, setAsignaciones] = useState<AsignacionStaff[]>([]);
   const [abiertos, setAbiertos] = useState<Record<number, boolean>>({});
+  // Rol elegido; "" = el primero en el que tiene viajes.
+  const [rolElegido, setRolElegido] = useState("");
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
 
@@ -97,6 +100,17 @@ export default function ViajesStaff({
 
   const ordenados = [...viajes].sort((a, b) => b.fecha.localeCompare(a.fecha));
 
+  const mias = asignaciones.filter((a) => a.usuario === miId);
+  const viajesDelRol = (rol: string) =>
+    ordenados.filter((v) => mias.some((a) => a.viaje === v.id && a.rol === rol));
+
+  const rol =
+    rolElegido ||
+    ROLES_STAFF.find((r) => viajesDelRol(r.valor).length > 0)?.valor ||
+    ROLES_STAFF[0].valor;
+
+  const delRol = viajesDelRol(rol);
+
 
   return (
     <section className="viajes-cliente">
@@ -106,18 +120,37 @@ export default function ViajesStaff({
         <strong>Honduras</strong>
       </h1>
 
-      {ordenados.length === 0 && (
-        <p className="vacio">El administrador aún no te ha asignado viajes.</p>
+      <div className="pestanas" role="tablist" aria-label="Rol">
+        {ROLES_STAFF.map((r) => (
+          <button
+            key={r.valor}
+            type="button"
+            role="tab"
+            aria-selected={rol === r.valor}
+            className={rol === r.valor ? "pestana activa" : "pestana"}
+            onClick={() => setRolElegido(r.valor)}
+          >
+            {r.texto} ({viajesDelRol(r.valor).length})
+          </button>
+        ))}
+      </div>
+
+      {delRol.length === 0 && (
+        <p className="vacio">
+          No tienes viajes asignados como{" "}
+          {ROLES_STAFF.find((r) => r.valor === rol)?.texto.toLowerCase()}.
+        </p>
       )}
 
-      {ordenados.map((viaje, indice) => {
+      {delRol.map((viaje, indice) => {
 
         const abierto = abiertos[viaje.id] ?? false;
         const activo = indice === 0;
-        const lista = envios.filter((e) => e.viaje === viaje.id);
-        const roles = asignaciones
-          .filter((a) => a.viaje === viaje.id && a.usuario === miId)
-          .map((a) => ROLES_STAFF.find((r) => r.valor === a.rol)?.texto ?? a.rol);
+        const lista = envios
+          .filter((e) => e.viaje === viaje.id)
+          .sort((a, b) =>
+            (a.cliente_nombre ?? "").localeCompare(b.cliente_nombre ?? "")
+          );
 
         return (
 
@@ -138,8 +171,10 @@ export default function ViajesStaff({
                 onClick={() => setAbiertos({ ...abiertos, [viaje.id]: !abierto })}
               >
                 <span className="viaje-fecha">{formatearFecha(viaje.fecha)}</span>
-                {abierto && roles.length > 0 && (
-                  <span className="rol-staff">{roles.join(" · ")}</span>
+                {abierto && (
+                  <span className="rol-staff">
+                    {lista.length} producto{lista.length === 1 ? "" : "s"}
+                  </span>
                 )}
               </button>
             </div>
@@ -164,7 +199,9 @@ export default function ViajesStaff({
 
                       <div className="envio-detalle">
                         <span className="envio-nombre">{producto?.nombre ?? "Pedido"}</span>
+                        <span className="envio-cliente">{envio.cliente_nombre ?? "Cliente"}</span>
                         <span className="envio-estado">{ETAPAS[etapa].texto}</span>
+                        <Progreso etapa={etapa} />
                       </div>
 
                       <div className="envio-precio">

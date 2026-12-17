@@ -125,6 +125,13 @@ class TarifaViewSet(viewsets.ModelViewSet):
 
     permission_classes = [EsAdministradorOSoloLectura]
 
+    def get_queryset(self):
+        # El personal no ve precios.
+        user = self.request.user
+        if user.is_staff and not user.is_superuser:
+            return Tarifa.objects.none()
+        return super().get_queryset()
+
 
 # ============================================================
 # BASE: VISIBILIDAD POR ROL

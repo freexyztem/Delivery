@@ -12,35 +12,13 @@ import Cargando from "./Cargando";
 import Dinero from "./Dinero";
 import IconoCategoria from "./IconoCategoria";
 import NuevoProducto from "./NuevoProducto";
+import Progreso from "./Progreso";
 import { ETAPAS, etapaDe, formatearFecha } from "../Services/etapas";
 
 
 function libras(peso: string) {
 
   return String(Number(Number(peso).toFixed(2)));
-}
-
-
-// ============================================================
-// PROGRESO (los puntos)
-// ============================================================
-
-function Progreso({ etapa }: { etapa: number }) {
-
-  return (
-    <span
-      className="progreso"
-      role="img"
-      aria-label={`Etapa ${etapa + 1} de ${ETAPAS.length}`}
-    >
-      {ETAPAS.map((_, indice) => (
-        <span
-          key={indice}
-          className={indice <= etapa ? "punto lleno" : "punto"}
-        />
-      ))}
-    </span>
-  );
 }
 
 

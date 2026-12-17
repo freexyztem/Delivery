@@ -12,6 +12,7 @@ export interface Envio {
   viaje: number;
   producto: number;
   cliente: number;
+  cliente_nombre?: string;
   sku: string;
   qr_token: string;
   peso: string;

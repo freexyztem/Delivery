@@ -1009,3 +1009,34 @@ class GestionViajesTest(DatosBase, APITestCase):
         r = self.client.delete(f"/api/viajes/{vacio.id}/")
         self.assertEqual(r.status_code, 204)
         self.assertFalse(Viaje.objects.filter(pk=vacio.pk).exists())
+
+
+class StaffSinPreciosTest(DatosBase, APITestCase):
+
+    PRECIOS = (
+        "tarifa", "extra_fee", "costo_compra", "fee_tarjeta", "fee_cuenta_premium",
+        "precio_fijo", "estado_pago", "subtotal", "fee_total", "monto_total",
+        "monto_total_lps", "monto_pagado", "gastos_empresa", "ganancia",
+    )
+
+    def test_el_staff_no_ve_precios_pero_si_cliente_y_estado(self):
+        self.client.force_authenticate(self.staff)
+        filas = self.client.get("/api/envios/").data
+        self.assertEqual(len(filas), 1)
+        fila = filas[0]
+        for campo in self.PRECIOS:
+            self.assertNotIn(campo, fila)
+        self.assertEqual(fila["cliente_nombre"], "ana")
+        self.assertEqual(fila["estado_entrega"], "PENDIENTE")
+        self.assertEqual(self.client.get("/api/tarifas/").data, [])
+        viaje = self.client.get(f"/api/viajes/{self.viaje_ana.id}/").data
+        self.assertNotIn("ganancia", viaje)
+        self.assertNotIn("tarifa", viaje)
+
+    def test_cliente_y_admin_siguen_viendo_precios(self):
+        for quien in (self.ana, self.admin):
+            self.client.force_authenticate(quien)
+            fila = self.client.get("/api/envios/").data[0]
+            self.assertIn("monto_total", fila)
+        self.client.force_authenticate(self.admin)
+        self.assertEqual(len(self.client.get("/api/tarifas/").data), 1)

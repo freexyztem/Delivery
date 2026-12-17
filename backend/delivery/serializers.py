@@ -90,6 +90,10 @@ class CamposSoloAdminMixin:
 
     campos_solo_admin = ()
 
+    # Además de lo anterior, el personal (staff) no ve estos campos
+    # (precios), aunque el cliente sí vea los suyos.
+    campos_ocultos_staff = ()
+
     def get_fields(self):
         fields = super().get_fields()
         request = self.context.get("request")
@@ -97,6 +101,10 @@ class CamposSoloAdminMixin:
         if not (request and request.user.is_superuser):
             for nombre in self.campos_solo_admin:
                 fields.pop(nombre, None)
+
+            if request and request.user.is_staff:
+                for nombre in self.campos_ocultos_staff:
+                    fields.pop(nombre, None)
 
         return fields
 
@@ -349,10 +357,31 @@ class EnvioSerializer(CamposSoloAdminMixin, serializers.ModelSerializer):
 
     campos_solo_admin = ("gastos_empresa", "ganancia")
 
+    campos_ocultos_staff = (
+        "tarifa",
+        "extra_fee",
+        "costo_compra",
+        "fee_tarjeta",
+        "fee_cuenta_premium",
+        "precio_fijo",
+        "estado_pago",
+        "subtotal",
+        "fee_total",
+        "monto_total",
+        "monto_total_lps",
+        "monto_pagado",
+    )
+
     cliente = serializers.IntegerField(
         source="producto.cliente_id",
         read_only=True,
     )
+
+    cliente_nombre = serializers.SerializerMethodField()
+
+    def get_cliente_nombre(self, envio):
+        cliente = envio.producto.cliente
+        return cliente.get_full_name().strip() or cliente.username
 
     monto_total_lps = serializers.SerializerMethodField()
 
@@ -386,6 +415,7 @@ class EnvioSerializer(CamposSoloAdminMixin, serializers.ModelSerializer):
             "viaje",
             "producto",
             "cliente",
+            "cliente_nombre",
             "sku",
             "qr_token",
             "peso",
@@ -414,6 +444,7 @@ class EnvioSerializer(CamposSoloAdminMixin, serializers.ModelSerializer):
             "sku",
             "qr_token",
             "cliente",
+            "cliente_nombre",
             "estado_pago",
             "monto_total",
             "creado_en",
