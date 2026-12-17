@@ -7,6 +7,7 @@ from django.core.exceptions import ValidationError as ErrorDjango
 from rest_framework import serializers
 
 from .models import (
+    GastoViaje,
     Tarifa,
     Viaje,
     StaffViaje,
@@ -180,8 +181,17 @@ class ViajeSerializer(CamposSoloAdminMixin, serializers.ModelSerializer):
         "peso_total",
         "ingresos_totales",
         "gastos_totales",
+        "fees_totales",
         "ganancia",
     )
+
+    fees_totales = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        read_only=True,
+    )
+
+    cantidad_envios = serializers.IntegerField(read_only=True)
 
     peso_total = serializers.DecimalField(
         max_digits=12,
@@ -219,6 +229,8 @@ class ViajeSerializer(CamposSoloAdminMixin, serializers.ModelSerializer):
             "peso_total",
             "ingresos_totales",
             "gastos_totales",
+            "fees_totales",
+            "cantidad_envios",
             "ganancia",
         ]
 
@@ -228,8 +240,28 @@ class ViajeSerializer(CamposSoloAdminMixin, serializers.ModelSerializer):
             "peso_total",
             "ingresos_totales",
             "gastos_totales",
+            "fees_totales",
+            "cantidad_envios",
             "ganancia",
         ]
+
+    def validate_tipo_cambio_lps(self, valor):
+        if valor <= 0:
+            raise serializers.ValidationError("El tipo de cambio debe ser mayor que cero.")
+        return valor
+
+
+class GastoViajeSerializer(serializers.ModelSerializer):
+
+    class Meta:
+        model = GastoViaje
+        fields = ["id", "viaje", "concepto", "monto"]
+        read_only_fields = ["id"]
+
+    def validate_monto(self, valor):
+        if valor < 0:
+            raise serializers.ValidationError("El monto no puede ser negativo.")
+        return valor
 
 
 # ============================================================
@@ -687,3 +719,81 @@ class SolicitudProductoSerializer(serializers.Serializer):
         recalcular_envio(envio)
 
         return envio
+
+
+# ============================================================
+# EDITAR USUARIO (ADMIN)
+# ============================================================
+
+
+class EditarUsuarioSerializer(serializers.Serializer):
+    """
+    Edición de una cuenta por el administrador. Todos los campos son
+    opcionales (PATCH).
+    """
+
+    username = serializers.RegexField(
+        r"^[\w.@+-]+$",
+        max_length=150,
+        required=False,
+        error_messages={"invalid": "Solo letras, números y @ . + - _"},
+    )
+    first_name = serializers.CharField(max_length=150, required=False, allow_blank=True)
+    last_name = serializers.CharField(max_length=150, required=False, allow_blank=True)
+    email = serializers.EmailField(required=False, allow_blank=True)
+    telefono = serializers.RegexField(
+        r"^[0-9+\-\s()]*$",
+        max_length=30,
+        required=False,
+        allow_blank=True,
+        error_messages={"invalid": "Usa solo números, espacios, + - ( )."},
+    )
+    rol = serializers.ChoiceField(choices=CrearUsuarioSerializer.ROLES, required=False)
+    is_active = serializers.BooleanField(required=False)
+    password = serializers.CharField(
+        write_only=True, required=False, trim_whitespace=False
+    )
+
+    def validate_username(self, valor):
+        otros = User.objects.filter(username__iexact=valor).exclude(pk=self.instance.pk)
+        if otros.exists():
+            raise serializers.ValidationError("Ese usuario ya existe.")
+        return valor
+
+    def validate(self, attrs):
+        yo = self.context["request"].user
+        es_yo = self.instance.pk == yo.pk
+
+        if es_yo and attrs.get("is_active") is False:
+            raise serializers.ValidationError(
+                {"is_active": "No puedes desactivar tu propia cuenta."}
+            )
+        if es_yo and attrs.get("rol", "admin") != "admin":
+            raise serializers.ValidationError(
+                {"rol": "No puedes quitarte el rol de administrador."}
+            )
+
+        if "password" in attrs:
+            try:
+                validate_password(attrs["password"], self.instance)
+            except ErrorDjango as error:
+                raise serializers.ValidationError({"password": list(error.messages)})
+
+        return attrs
+
+    def update(self, usuario, datos):
+        rol = datos.pop("rol", None)
+        password = datos.pop("password", None)
+
+        for campo, valor in datos.items():
+            setattr(usuario, campo, valor)
+
+        if rol:
+            usuario.is_staff = rol in ("staff", "admin")
+            usuario.is_superuser = rol == "admin"
+
+        if password:
+            usuario.set_password(password)
+
+        usuario.save()
+        return usuario

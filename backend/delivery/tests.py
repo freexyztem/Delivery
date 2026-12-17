@@ -793,3 +793,165 @@ class SolicitudProductoTest(DatosBase, APITestCase):
         )
         self.assertEqual(respuesta.status_code, 200)
         self.assertEqual(Decimal(respuesta.data["monto_total"]), Decimal("100.00"))
+
+
+class GestionUsuariosTest(DatosBase, APITestCase):
+
+    def setUp(self):
+        self.client.force_authenticate(self.admin)
+
+    def test_editar_datos_y_rol(self):
+        r = self.client.patch(
+            f"/api/usuarios/{self.ana.id}/",
+            {"first_name": "Ana", "email": "ana@example.com", "rol": "staff"},
+            format="json",
+        )
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.data["rol"], "staff")
+        self.ana.refresh_from_db()
+        self.assertTrue(self.ana.is_staff)
+        self.assertFalse(self.ana.is_superuser)
+        self.assertEqual(self.ana.first_name, "Ana")
+
+    def test_usuario_repetido_y_clave_debil(self):
+        url = f"/api/usuarios/{self.ana.id}/"
+        r = self.client.patch(url, {"username": "LUIS"}, format="json")
+        self.assertEqual(r.status_code, 400)
+        r = self.client.patch(url, {"password": "123"}, format="json")
+        self.assertEqual(r.status_code, 400)
+        r = self.client.patch(url, {"password": "Otra-clave-segura-9"}, format="json")
+        self.assertEqual(r.status_code, 200)
+        self.ana.refresh_from_db()
+        self.assertTrue(self.ana.check_password("Otra-clave-segura-9"))
+
+    def test_desactivar_bloquea_acceso(self):
+        r = self.client.patch(
+            f"/api/usuarios/{self.ana.id}/", {"is_active": False}, format="json"
+        )
+        self.assertEqual(r.status_code, 200)
+        self.assertFalse(r.data["is_active"])
+
+        self.client.force_authenticate(None)
+        login = self.client.post(
+            "/api/token/",
+            {"username": "ana", "password": "Clave-larga-123"},
+            format="json",
+        )
+        self.assertEqual(login.status_code, 401)
+
+        self.client.force_authenticate(self.admin)
+        self.client.patch(
+            f"/api/usuarios/{self.ana.id}/", {"is_active": True}, format="json"
+        )
+        self.client.force_authenticate(None)
+        login = self.client.post(
+            "/api/token/",
+            {"username": "ana", "password": "Clave-larga-123"},
+            format="json",
+        )
+        self.assertEqual(login.status_code, 200)
+
+    def test_no_puede_dañarse_a_si_mismo(self):
+        url = f"/api/usuarios/{self.admin.id}/"
+        self.assertEqual(
+            self.client.patch(url, {"is_active": False}, format="json").status_code, 400
+        )
+        self.assertEqual(
+            self.client.patch(url, {"rol": "cliente"}, format="json").status_code, 400
+        )
+        self.assertEqual(self.client.delete(url).status_code, 400)
+        self.assertTrue(User.objects.filter(pk=self.admin.pk).exists())
+
+    def test_eliminar(self):
+        # Con productos: no se puede.
+        r = self.client.delete(f"/api/usuarios/{self.ana.id}/")
+        self.assertEqual(r.status_code, 409)
+        self.assertTrue(User.objects.filter(pk=self.ana.pk).exists())
+
+        # Sin datos asociados: sí.
+        nuevo = User.objects.create_user("nuevo", password="Clave-larga-123")
+        r = self.client.delete(f"/api/usuarios/{nuevo.id}/")
+        self.assertEqual(r.status_code, 204)
+        self.assertFalse(User.objects.filter(pk=nuevo.pk).exists())
+
+    def test_solo_admin(self):
+        for quien in (self.staff, self.ana):
+            self.client.force_authenticate(quien)
+            self.assertEqual(
+                self.client.patch(
+                    f"/api/usuarios/{self.luis.id}/", {"is_active": False}, format="json"
+                ).status_code,
+                403,
+            )
+            self.assertEqual(self.client.delete(f"/api/usuarios/{self.luis.id}/").status_code, 403)
+
+
+class GestionViajesTest(DatosBase, APITestCase):
+
+    def setUp(self):
+        self.client.force_authenticate(self.admin)
+
+    def test_crear_y_editar_viaje(self):
+        r = self.client.post(
+            "/api/viajes/", {"fecha": "2027-01-10", "nombre": "Enero"}, format="json"
+        )
+        self.assertEqual(r.status_code, 201)
+        r2 = self.client.patch(
+            f"/api/viajes/{r.data['id']}/", {"fecha": "2027-01-12"}, format="json"
+        )
+        self.assertEqual(r2.status_code, 200)
+        self.assertEqual(r2.data["fecha"], "2027-01-12")
+        bad = self.client.patch(
+            f"/api/viajes/{r.data['id']}/", {"tipo_cambio_lps": "0"}, format="json"
+        )
+        self.assertEqual(bad.status_code, 400)
+
+    def test_resumen_con_fees_y_gastos(self):
+        recalcular_envio(self.envio_ana)
+        self.client.post(
+            "/api/gastos/",
+            {"viaje": self.viaje_ana.id, "concepto": "Pasaje", "monto": "20.00"},
+            format="json",
+        )
+        r = self.client.get(f"/api/viajes/{self.viaje_ana.id}/")
+        self.assertEqual(Decimal(r.data["peso_total"]), Decimal("5.00"))
+        self.assertEqual(Decimal(r.data["ingresos_totales"]), Decimal("55.00"))
+        self.assertEqual(Decimal(r.data["fees_totales"]), self.envio_ana.fee_total)
+        self.assertEqual(
+            Decimal(r.data["gastos_totales"]),
+            self.envio_ana.costos + Decimal("20.00"),
+        )
+        self.assertEqual(r.data["cantidad_envios"], 1)
+
+    def test_fees_ocultos_al_staff_y_cliente(self):
+        for quien in (self.staff, self.ana):
+            self.client.force_authenticate(quien)
+            r = self.client.get(f"/api/viajes/{self.viaje_ana.id}/")
+            self.assertNotIn("fees_totales", r.data)
+            self.assertNotIn("ganancia", r.data)
+            self.assertEqual(self.client.get("/api/gastos/").status_code, 403)
+
+    def test_gasto_negativo_y_borrado(self):
+        r = self.client.post(
+            "/api/gastos/",
+            {"viaje": self.viaje_ana.id, "concepto": "X", "monto": "-1"},
+            format="json",
+        )
+        self.assertEqual(r.status_code, 400)
+        r = self.client.post(
+            "/api/gastos/",
+            {"viaje": self.viaje_ana.id, "concepto": "Propina", "monto": "5"},
+            format="json",
+        )
+        self.assertEqual(self.client.delete(f"/api/gastos/{r.data['id']}/").status_code, 204)
+
+    def test_eliminar_viaje(self):
+        # Con productos: no.
+        r = self.client.delete(f"/api/viajes/{self.viaje_ana.id}/")
+        self.assertEqual(r.status_code, 409)
+        # Vacío con staff asignado: sí.
+        vacio = Viaje.objects.create(fecha="2027-02-01")
+        StaffViaje.objects.create(viaje=vacio, usuario=self.staff, rol="VIAJERO")
+        r = self.client.delete(f"/api/viajes/{vacio.id}/")
+        self.assertEqual(r.status_code, 204)
+        self.assertFalse(Viaje.objects.filter(pk=vacio.pk).exists())

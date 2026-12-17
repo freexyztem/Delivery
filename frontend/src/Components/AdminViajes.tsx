@@ -1,0 +1,470 @@
+import { useState, type FormEvent } from "react";
+
+import {
+  ErrorDeValidacion,
+  actualizarViaje,
+  asignarStaff,
+  crearGasto,
+  crearViaje,
+  eliminarGasto,
+  eliminarViaje,
+  obtenerViaje,
+  quitarStaff,
+  type AsignacionStaff,
+  type GastoViaje,
+  type Usuario,
+  type Viaje,
+} from "../Services/api";
+import { formatearFecha } from "../Services/etapas";
+import { ROLES_STAFF, nombreDe } from "../Services/usuarios";
+import Dinero from "./Dinero";
+
+
+interface AdminViajesProps {
+  accessToken: string;
+  onRefreshToken: (accessToken: string) => void;
+  viajes: Viaje[];
+  usuarios: Usuario[];
+  asignaciones: AsignacionStaff[];
+  gastos: GastoViaje[];
+  onViaje: (viaje: Viaje) => void;
+  onViajeEliminado: (id: number) => void;
+  onAsignaciones: (asignaciones: AsignacionStaff[]) => void;
+  onGastos: (gastos: GastoViaje[]) => void;
+}
+
+
+const mensajeDe = (e: unknown, defecto: string) =>
+  e instanceof ErrorDeValidacion
+    ? Object.values(e.campos)[0]
+    : e instanceof Error && !e.message.startsWith("Error ")
+      ? e.message
+      : defecto;
+
+
+export default function AdminViajes(props: AdminViajesProps) {
+
+  const { accessToken, onRefreshToken, viajes, onViaje } = props;
+
+  const [formulario, setFormulario] = useState(false);
+  const [fecha, setFecha] = useState("");
+  const [nombre, setNombre] = useState("");
+  const [cambio, setCambio] = useState("27.1000");
+  const [error, setError] = useState("");
+  const [enviando, setEnviando] = useState(false);
+
+
+  async function alCrear(evento: FormEvent) {
+
+    evento.preventDefault();
+
+    if (!fecha) {
+      setError("Elige la fecha del viaje.");
+      return;
+    }
+
+    setEnviando(true);
+    setError("");
+
+    try {
+
+      onViaje(
+        await crearViaje(accessToken, onRefreshToken, {
+          fecha,
+          nombre: nombre.trim(),
+          tipo_cambio_lps: cambio,
+        })
+      );
+
+      setFormulario(false);
+      setFecha("");
+      setNombre("");
+
+    } catch (e) {
+
+      setError(mensajeDe(e, "No se pudo crear el viaje."));
+
+    } finally {
+
+      setEnviando(false);
+
+    }
+  }
+
+
+  const ordenados = [...viajes].sort((a, b) => b.fecha.localeCompare(a.fecha));
+
+
+  return (
+    <div className="admin-viajes">
+
+      {!formulario && (
+        <div className="filtros">
+          <button
+            type="button"
+            className="filtro anadir"
+            onClick={() => setFormulario(true)}
+          >
+            + Nuevo viaje
+          </button>
+        </div>
+      )}
+
+      {formulario && (
+        <form className="tarjeta-admin" onSubmit={alCrear} noValidate>
+
+          <h3>Nuevo viaje</h3>
+
+          <div className="campo">
+            <label htmlFor="nv-fecha">Fecha</label>
+            <input
+              id="nv-fecha"
+              type="date"
+              value={fecha}
+              onChange={(e) => setFecha(e.target.value)}
+            />
+          </div>
+
+          <div className="campo">
+            <label htmlFor="nv-nombre">Nombre (opcional)</label>
+            <input
+              id="nv-nombre"
+              value={nombre}
+              onChange={(e) => setNombre(e.target.value)}
+            />
+          </div>
+
+          <div className="campo">
+            <label htmlFor="nv-cambio">Lempiras por dólar</label>
+            <input
+              id="nv-cambio"
+              inputMode="decimal"
+              value={cambio}
+              onChange={(e) => setCambio(e.target.value)}
+            />
+          </div>
+
+          {error && <p className="error" role="alert">{error}</p>}
+
+          <div className="acciones-form">
+            <button
+              type="button"
+              className="boton-secundario"
+              onClick={() => {
+                setFormulario(false);
+                setError("");
+              }}
+            >
+              Cancelar
+            </button>
+            <button type="submit" className="boton-principal pequeno" disabled={enviando}>
+              {enviando ? "Creando..." : "Crear viaje"}
+            </button>
+          </div>
+
+        </form>
+      )}
+
+      {ordenados.length === 0 && !formulario && (
+        <p className="vacio">Aún no hay viajes. Crea el primero.</p>
+      )}
+
+      {ordenados.map((viaje) => (
+        <TarjetaViaje key={viaje.id} viaje={viaje} {...props} />
+      ))}
+
+    </div>
+  );
+}
+
+
+function TarjetaViaje({
+  viaje,
+  accessToken,
+  onRefreshToken,
+  usuarios,
+  asignaciones,
+  gastos,
+  onViaje,
+  onViajeEliminado,
+  onAsignaciones,
+  onGastos,
+}: AdminViajesProps & { viaje: Viaje }) {
+
+  const personal = usuarios.filter((u) => u.rol === "staff" && u.is_active);
+  const delViaje = asignaciones.filter((a) => a.viaje === viaje.id);
+  const susGastos = gastos.filter((g) => g.viaje === viaje.id);
+
+  const [editando, setEditando] = useState(false);
+  const [fecha, setFecha] = useState(viaje.fecha);
+  const [nombre, setNombre] = useState(viaje.nombre);
+  const [cambio, setCambio] = useState(viaje.tipo_cambio_lps);
+
+  const [persona, setPersona] = useState("");
+  const [rol, setRol] = useState<string>(ROLES_STAFF[0].valor);
+
+  const [concepto, setConcepto] = useState("");
+  const [monto, setMonto] = useState("");
+
+  const [confirmar, setConfirmar] = useState(false);
+  const [error, setError] = useState("");
+
+
+  // Los totales se recalculan en el servidor.
+  async function refrescar() {
+    onViaje(await obtenerViaje(accessToken, onRefreshToken, viaje.id));
+  }
+
+
+  async function intentar(accion: () => Promise<void>, defecto: string) {
+
+    setError("");
+
+    try {
+      await accion();
+    } catch (e) {
+      setError(mensajeDe(e, defecto));
+    }
+  }
+
+
+  const guardar = () =>
+    intentar(async () => {
+      onViaje(
+        await actualizarViaje(accessToken, onRefreshToken, viaje.id, {
+          fecha,
+          nombre: nombre.trim(),
+          tipo_cambio_lps: cambio,
+        })
+      );
+      setEditando(false);
+    }, "No se pudo guardar el viaje.");
+
+
+  const asignar = () =>
+    intentar(async () => {
+      if (!persona) {
+        throw new Error("Elige a quién asignar.");
+      }
+      const nueva = await asignarStaff(accessToken, onRefreshToken, {
+        viaje: viaje.id,
+        usuario: Number(persona),
+        rol,
+      });
+      onAsignaciones([...asignaciones, nueva]);
+      setPersona("");
+    }, "No se pudo asignar.");
+
+
+  const quitar = (id: number) =>
+    intentar(async () => {
+      await quitarStaff(accessToken, onRefreshToken, id);
+      onAsignaciones(asignaciones.filter((a) => a.id !== id));
+    }, "No se pudo quitar la asignación.");
+
+
+  const anadirGasto = () =>
+    intentar(async () => {
+      if (!concepto.trim() || !monto) {
+        throw new Error("Escribe el concepto y el monto del gasto.");
+      }
+      const nuevo = await crearGasto(accessToken, onRefreshToken, {
+        viaje: viaje.id,
+        concepto: concepto.trim(),
+        monto,
+      });
+      onGastos([...gastos, nuevo]);
+      setConcepto("");
+      setMonto("");
+      await refrescar();
+    }, "No se pudo añadir el gasto.");
+
+
+  const quitarGasto = (id: number) =>
+    intentar(async () => {
+      await eliminarGasto(accessToken, onRefreshToken, id);
+      onGastos(gastos.filter((g) => g.id !== id));
+      await refrescar();
+    }, "No se pudo quitar el gasto.");
+
+
+  const borrar = () =>
+    intentar(async () => {
+      await eliminarViaje(accessToken, onRefreshToken, viaje.id);
+      onViajeEliminado(viaje.id);
+    }, "No se pudo eliminar el viaje.");
+
+
+  const dinero = (valor?: string) => (
+    <Dinero usd={valor ?? "0"} cambio={viaje.tipo_cambio_lps} />
+  );
+
+
+  return (
+    <article className="tarjeta-admin tarjeta-viaje">
+
+      <h3>
+        {formatearFecha(viaje.fecha)}
+        {viaje.nombre && <span className="suave"> · {viaje.nombre}</span>}
+      </h3>
+
+      <dl className="resumen-viaje">
+        <div><dt>Peso</dt><dd>{viaje.peso_total ?? "0"} lb</dd></div>
+        <div><dt>Productos</dt><dd>{viaje.cantidad_envios ?? 0}</dd></div>
+        <div><dt>Ingresos</dt><dd>{dinero(viaje.ingresos_totales)}</dd></div>
+        <div><dt>Fees</dt><dd>{dinero(viaje.fees_totales)}</dd></div>
+        <div><dt>Gastos</dt><dd>{dinero(viaje.gastos_totales)}</dd></div>
+        <div><dt>Ganancia</dt><dd>{dinero(viaje.ganancia)}</dd></div>
+      </dl>
+
+      {error && <p className="error" role="alert">{error}</p>}
+
+      {editando ? (
+        <div className="editar-viaje">
+          <div className="campo">
+            <label htmlFor={`ev-fecha-${viaje.id}`}>Fecha</label>
+            <input
+              id={`ev-fecha-${viaje.id}`}
+              type="date"
+              value={fecha}
+              onChange={(e) => setFecha(e.target.value)}
+            />
+          </div>
+          <div className="campo">
+            <label htmlFor={`ev-nombre-${viaje.id}`}>Nombre</label>
+            <input
+              id={`ev-nombre-${viaje.id}`}
+              value={nombre}
+              onChange={(e) => setNombre(e.target.value)}
+            />
+          </div>
+          <div className="campo">
+            <label htmlFor={`ev-cambio-${viaje.id}`}>Lempiras por dólar</label>
+            <input
+              id={`ev-cambio-${viaje.id}`}
+              inputMode="decimal"
+              value={cambio}
+              onChange={(e) => setCambio(e.target.value)}
+            />
+          </div>
+          <div className="acciones-form">
+            <button type="button" className="boton-secundario" onClick={() => setEditando(false)}>
+              Cancelar
+            </button>
+            <button type="button" className="boton-principal pequeno" onClick={guardar}>
+              Guardar
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button type="button" className="boton-secundario" onClick={() => setEditando(true)}>
+          Editar fecha y datos
+        </button>
+      )}
+
+      <h4>Staff</h4>
+
+      {delViaje.length === 0 && <p className="suave">Sin staff asignado.</p>}
+
+      <ul>
+        {delViaje.map((a) => {
+
+          const p = usuarios.find((u) => u.id === a.usuario);
+          const r = ROLES_STAFF.find((x) => x.valor === a.rol);
+
+          return (
+            <li key={a.id} className="fila-admin">
+              <div className="fila-datos">
+                <strong>{p ? nombreDe(p) : "Usuario"}</strong>
+                <span className="suave">{r?.texto ?? a.rol}</span>
+              </div>
+              <button type="button" className="boton-secundario" onClick={() => quitar(a.id)}>
+                Quitar
+              </button>
+            </li>
+          );
+
+        })}
+      </ul>
+
+      {personal.length === 0 ? (
+        <p className="ayuda">
+          No hay usuarios de staff activos. Créalos en la pestaña Usuarios.
+        </p>
+      ) : (
+        <div className="asignar">
+          <select aria-label="Persona" value={persona} onChange={(e) => setPersona(e.target.value)}>
+            <option value="">Persona…</option>
+            {personal.map((u) => (
+              <option key={u.id} value={u.id}>{nombreDe(u)}</option>
+            ))}
+          </select>
+          <select aria-label="Rol" value={rol} onChange={(e) => setRol(e.target.value)}>
+            {ROLES_STAFF.map((r) => (
+              <option key={r.valor} value={r.valor}>{r.texto}</option>
+            ))}
+          </select>
+          <button type="button" className="boton-principal pequeno" onClick={asignar}>
+            Asignar
+          </button>
+        </div>
+      )}
+
+      <h4>Gastos del viaje</h4>
+
+      {susGastos.length === 0 && <p className="suave">Sin gastos registrados.</p>}
+
+      <ul>
+        {susGastos.map((g) => (
+          <li key={g.id} className="fila-admin">
+            <div className="fila-datos">
+              <strong>{g.concepto}</strong>
+              <span className="suave">{dinero(g.monto)}</span>
+            </div>
+            <button type="button" className="boton-secundario" onClick={() => quitarGasto(g.id)}>
+              Quitar
+            </button>
+          </li>
+        ))}
+      </ul>
+
+      <div className="asignar">
+        <input
+          aria-label="Concepto del gasto"
+          placeholder="Concepto (pasaje, propina…)"
+          value={concepto}
+          onChange={(e) => setConcepto(e.target.value)}
+        />
+        <input
+          aria-label="Monto del gasto (USD)"
+          placeholder="Monto USD"
+          inputMode="decimal"
+          value={monto}
+          onChange={(e) => setMonto(e.target.value)}
+        />
+        <button type="button" className="boton-principal pequeno" onClick={anadirGasto}>
+          Añadir gasto
+        </button>
+      </div>
+
+      <div className="zona-peligro">
+        {confirmar ? (
+          <>
+            <span>¿Eliminar este viaje?</span>
+            <button type="button" className="boton-secundario" onClick={() => setConfirmar(false)}>
+              No
+            </button>
+            <button type="button" className="boton-peligro" onClick={borrar}>
+              Sí, eliminar
+            </button>
+          </>
+        ) : (
+          <button type="button" className="boton-peligro" onClick={() => setConfirmar(true)}>
+            Eliminar viaje
+          </button>
+        )}
+      </div>
+
+    </article>
+  );
+}

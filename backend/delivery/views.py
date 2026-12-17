@@ -7,9 +7,11 @@ from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from django.contrib.auth import get_user_model
-from django.db.models import Q
+from django.db import transaction
+from django.db.models import Q, ProtectedError
 
 from .models import (
+    GastoViaje,
     StaffViaje,
     Tarifa,
     Viaje,
@@ -26,6 +28,8 @@ from .permissions import (
 from .serializers import (
     StaffSerializer,
     UserSerializer,
+    EditarUsuarioSerializer,
+    GastoViajeSerializer,
     TarifaSerializer,
     ViajeSerializer,
     ProductoSerializer,
@@ -53,6 +57,47 @@ class UserViewSet(viewsets.ModelViewSet):
 
     # Solo el administrador puede acceder a /usuarios/
     permission_classes = [EsAdministrador]
+
+    # La edición es parcial (PATCH); PUT no se usa.
+    http_method_names = ["get", "post", "patch", "delete", "head", "options"]
+
+    def partial_update(self, request, *args, **kwargs):
+
+        usuario = self.get_object()
+
+        datos = EditarUsuarioSerializer(
+            usuario,
+            data=request.data,
+            partial=True,
+            context=self.get_serializer_context(),
+        )
+        datos.is_valid(raise_exception=True)
+        usuario = datos.save()
+
+        return Response(UserSerializer(usuario).data)
+
+    def destroy(self, request, *args, **kwargs):
+
+        usuario = self.get_object()
+
+        if usuario.pk == request.user.pk:
+            return Response(
+                {"detail": "No puedes eliminar tu propia cuenta."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            usuario.delete()
+        except ProtectedError:
+            return Response(
+                {
+                    "detail": "Esta cuenta tiene productos, envíos o viajes "
+                    "asociados y no se puede eliminar. Desactívala en su lugar."
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
     def create(self, request, *args, **kwargs):
 
@@ -141,6 +186,45 @@ class ViajeViewSet(VistaPorRol):
         # El cliente ve todos los viajes; los envíos (con sus datos) sí
         # se limitan a los suyos en EnvioViewSet.
         return queryset
+
+    def destroy(self, request, *args, **kwargs):
+
+        viaje = self.get_object()
+
+        if viaje.envios.exists():
+            return Response(
+                {
+                    "detail": "Este viaje ya tiene productos y no se puede "
+                    "eliminar."
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        # Sin productos: se libera el personal asignado y se borra el viaje.
+        with transaction.atomic():
+            viaje.staff.all().delete()
+            viaje.delete()
+
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+# ============================================================
+# GASTOS DEL VIAJE (solo administrador)
+# ============================================================
+
+
+class GastoViajeViewSet(viewsets.ModelViewSet):
+
+    queryset = GastoViaje.objects.all()
+
+    serializer_class = GastoViajeSerializer
+
+    permission_classes = [EsAdministrador]
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        viaje = self.request.query_params.get("viaje")
+        return queryset.filter(viaje_id=viaje) if viaje else queryset
 
 
 # ============================================================

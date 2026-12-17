@@ -40,6 +40,20 @@ export interface Viaje {
   fecha: string;
   tipo_cambio_lps: string;
   creado_en: string;
+  // Solo las ve el administrador.
+  peso_total?: string;
+  ingresos_totales?: string;
+  gastos_totales?: string;
+  fees_totales?: string;
+  ganancia?: string;
+  cantidad_envios?: number;
+}
+
+export interface GastoViaje {
+  id: number;
+  viaje: number;
+  concepto: string;
+  monto: string;
 }
 
 export interface Producto {
@@ -483,7 +497,17 @@ async function pedir<T>(
   }
 
   if (!response.ok) {
-    throw new Error(`Error ${response.status} en ${ruta}`);
+
+    // Los errores de negocio (409, 400 sueltos) traen un "detail".
+    let detalle = "";
+
+    try {
+      detalle = (await response.json()).detail ?? "";
+    } catch {
+      // sin cuerpo JSON
+    }
+
+    throw new Error(detalle || `Error ${response.status} en ${ruta}`);
   }
 
   return response.status === 204 ? (null as T) : response.json();
@@ -552,6 +576,61 @@ export interface DatosNuevoProducto {
 
 export const obtenerTarifas = (t: string, r: OnRefresh) =>
   pedir<Tarifa[]>("tarifas/", t, r);
+
+export interface DatosViaje {
+  fecha: string;
+  nombre: string;
+  tipo_cambio_lps: string;
+}
+
+export const crearViaje = (t: string, r: OnRefresh, datos: DatosViaje) =>
+  pedir<Viaje>("viajes/", t, r, { method: "POST", datos });
+
+export const actualizarViaje = (
+  t: string,
+  r: OnRefresh,
+  id: number,
+  datos: Partial<DatosViaje>
+) => pedir<Viaje>(`viajes/${id}/`, t, r, { method: "PATCH", datos });
+
+export const eliminarViaje = (t: string, r: OnRefresh, id: number) =>
+  pedir<null>(`viajes/${id}/`, t, r, { method: "DELETE" });
+
+export const obtenerViaje = (t: string, r: OnRefresh, id: number) =>
+  pedir<Viaje>(`viajes/${id}/`, t, r);
+
+export const obtenerGastos = (t: string, r: OnRefresh) =>
+  pedir<GastoViaje[]>("gastos/", t, r);
+
+export const crearGasto = (
+  t: string,
+  r: OnRefresh,
+  datos: { viaje: number; concepto: string; monto: string }
+) => pedir<GastoViaje>("gastos/", t, r, { method: "POST", datos });
+
+export const eliminarGasto = (t: string, r: OnRefresh, id: number) =>
+  pedir<null>(`gastos/${id}/`, t, r, { method: "DELETE" });
+
+export interface DatosEdicionUsuario {
+  username?: string;
+  first_name?: string;
+  last_name?: string;
+  email?: string;
+  telefono?: string;
+  rol?: Rol;
+  is_active?: boolean;
+  password?: string;
+}
+
+export const actualizarUsuario = (
+  t: string,
+  r: OnRefresh,
+  id: number,
+  datos: DatosEdicionUsuario
+) => pedir<Usuario>(`usuarios/${id}/`, t, r, { method: "PATCH", datos });
+
+export const eliminarUsuario = (t: string, r: OnRefresh, id: number) =>
+  pedir<null>(`usuarios/${id}/`, t, r, { method: "DELETE" });
 
 export const crearUsuario = (
   t: string,

@@ -938,3 +938,70 @@ form.tarjeta-admin {
 form.tarjeta-admin h3 {
   margin: 0;
 }
+
+/* ---- Viajes y usuarios del administrador ---- */
+.resumen-viaje {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 8px 0 12px;
+}
+.resumen-viaje div {
+  background: rgba(0, 0, 0, 0.04);
+  border-radius: 10px;
+  padding: 8px 10px;
+}
+.resumen-viaje dt {
+  font-size: 12px;
+  opacity: 0.7;
+}
+.resumen-viaje dd {
+  margin: 2px 0 0;
+  font-weight: 700;
+  font-size: 15px;
+}
+.tarjeta-viaje h4 {
+  margin: 16px 0 6px;
+  font-size: 14px;
+}
+.zona-peligro,
+.acciones-usuario {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+.fila-usuario {
+  padding: 6px 0;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+}
+.fila-usuario.inactivo strong {
+  text-decoration: line-through;
+  opacity: 0.6;
+}
+.boton-peligro {
+  background: #fff;
+  color: #b3261e;
+  border: 1px solid #b3261e;
+  border-radius: 999px;
+  padding: 8px 14px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.boton-peligro:hover {
+  background: #b3261e;
+  color: #fff;
+}
+.editar-usuario,
+.editar-viaje {
+  margin-top: 8px;
+}
+form.editar-usuario div,
+.editar-viaje div {
+  padding: 0;
+}
+.tarjeta-viaje .asignar input {
+  flex: 1 1 140px;
+  min-width: 0;
+}

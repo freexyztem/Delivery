@@ -172,6 +172,21 @@ class Viaje(models.Model):
         return de_envios + del_viaje
 
     @property
+    def fees_totales(self):
+        """
+        Suma de los fees cobrados en los envíos del viaje.
+        """
+
+        return sum(
+            (envio.fee_total for envio in self.envios.all()),
+            Decimal("0.00"),
+        )
+
+    @property
+    def cantidad_envios(self):
+        return self.envios.count()
+
+    @property
     def ganancia(self):
         """
         Ganancia = ingresos - gastos.

@@ -8,6 +8,7 @@ from .views import (
     # ClienteViewSet,
     ViajeViewSet,
     StaffViewSet,
+    GastoViajeViewSet,
     ProductoViewSet,
     EnvioViewSet,
     MensajeViewSet,
@@ -26,6 +27,8 @@ router.register("tarifas", TarifaViewSet, basename="tarifas")
 # router.register("clientes", ClienteViewSet, basename="clientes")
 
 router.register("viajes", ViajeViewSet, basename="viajes")
+
+router.register("gastos", GastoViajeViewSet, basename="gastos")
 
 router.register("staff", StaffViewSet, basename="staff")
 

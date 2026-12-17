@@ -2,7 +2,9 @@ import { useState, type FormEvent } from "react";
 
 import {
   ErrorDeValidacion,
+  actualizarUsuario,
   crearUsuario,
+  eliminarUsuario,
   type Rol,
   type Usuario,
 } from "../Services/api";
@@ -34,11 +36,24 @@ function generarClave(): string {
 }
 
 
+type FiltroRol = "todos" | Rol;
+
+const FILTROS: { id: FiltroRol; texto: string }[] = [
+  { id: "todos", texto: "Todos" },
+  { id: "cliente", texto: "Clientes" },
+  { id: "staff", texto: "Staff" },
+  { id: "admin", texto: "Administradores" },
+];
+
+
 interface AdminUsuariosProps {
   accessToken: string;
   onRefreshToken: (accessToken: string) => void;
   usuarios: Usuario[];
+  miId: number;
   onCreado: (usuario: Usuario) => void;
+  onActualizado: (usuario: Usuario) => void;
+  onEliminado: (id: number) => void;
 }
 
 
@@ -46,8 +61,16 @@ export default function AdminUsuarios({
   accessToken,
   onRefreshToken,
   usuarios,
+  miId,
   onCreado,
+  onActualizado,
+  onEliminado,
 }: AdminUsuariosProps) {
+
+  const [filtro, setFiltro] = useState<FiltroRol>("todos");
+  const [editando, setEditando] = useState<number | null>(null);
+  const [borrando, setBorrando] = useState<number | null>(null);
+  const [avisoLista, setAvisoLista] = useState("");
 
   const [formulario, setFormulario] = useState(false);
 
@@ -126,6 +149,52 @@ export default function AdminUsuarios({
 
     }
   }
+
+
+  async function cambiarActivo(u: Usuario) {
+
+    setAvisoLista("");
+
+    try {
+      onActualizado(
+        await actualizarUsuario(accessToken, onRefreshToken, u.id, {
+          is_active: !u.is_active,
+        })
+      );
+    } catch (e) {
+      setAvisoLista(
+        e instanceof ErrorDeValidacion
+          ? Object.values(e.campos)[0]
+          : "No se pudo cambiar el estado de la cuenta."
+      );
+    }
+  }
+
+
+  async function borrar(u: Usuario) {
+
+    setAvisoLista("");
+
+    try {
+      await eliminarUsuario(accessToken, onRefreshToken, u.id);
+      onEliminado(u.id);
+    } catch (e) {
+      setAvisoLista(
+        e instanceof Error && !e.message.startsWith("Error ")
+          ? e.message
+          : "No se pudo eliminar la cuenta."
+      );
+    } finally {
+      setBorrando(null);
+    }
+  }
+
+
+  const contar = (id: FiltroRol) =>
+    id === "todos" ? usuarios.length : usuarios.filter((u) => u.rol === id).length;
+
+  const visibles =
+    filtro === "todos" ? usuarios : usuarios.filter((u) => u.rol === filtro);
 
 
   const campo = (
@@ -263,20 +332,94 @@ export default function AdminUsuarios({
         </form>
       )}
 
+      <div className="filtros" role="group" aria-label="Filtrar por tipo">
+        {FILTROS.map((f) => (
+          <button
+            key={f.id}
+            type="button"
+            className={filtro === f.id ? "filtro activo" : "filtro"}
+            aria-pressed={filtro === f.id}
+            onClick={() => setFiltro(f.id)}
+          >
+            {f.texto} ({contar(f.id)})
+          </button>
+        ))}
+      </div>
+
+      {avisoLista && <p className="error" role="alert">{avisoLista}</p>}
+
       <article className="tarjeta-admin">
 
-        <h3>Usuarios ({usuarios.length})</h3>
+        <h3>{FILTROS.find((f) => f.id === filtro)?.texto} ({visibles.length})</h3>
+
+        {visibles.length === 0 && <p className="suave">No hay usuarios de este tipo.</p>}
 
         <ul>
-          {usuarios.map((u) => (
-            <li key={u.id} className="fila-admin">
-              <div className="fila-datos">
-                <strong>{nombreDe(u)}</strong>
-                <span className="suave">
-                  {u.username} · {TEXTO_ROL[u.rol]}
-                  {u.is_active ? "" : " · inactivo"}
-                </span>
+          {visibles.map((u) => (
+            <li key={u.id} className={u.is_active ? "fila-usuario" : "fila-usuario inactivo"}>
+
+              <div className="fila-admin">
+                <div className="fila-datos">
+                  <strong>{nombreDe(u)}</strong>
+                  <span className="suave">
+                    {u.username} · {TEXTO_ROL[u.rol]}
+                    {u.is_active ? "" : " · inactivo"}
+                  </span>
+                </div>
               </div>
+
+              {editando === u.id ? (
+                <EditarUsuario
+                  usuario={u}
+                  accessToken={accessToken}
+                  onRefreshToken={onRefreshToken}
+                  esYo={u.id === miId}
+                  onGuardado={(nuevo) => {
+                    onActualizado(nuevo);
+                    setEditando(null);
+                  }}
+                  onCancelar={() => setEditando(null)}
+                />
+              ) : (
+                <div className="acciones-usuario">
+                  <button
+                    type="button"
+                    className="boton-secundario"
+                    onClick={() => {
+                      setBorrando(null);
+                      setEditando(u.id);
+                    }}
+                  >
+                    Editar
+                  </button>
+                  {u.id !== miId && (
+                    <button
+                      type="button"
+                      className="boton-secundario"
+                      onClick={() => cambiarActivo(u)}
+                    >
+                      {u.is_active ? "Desactivar" : "Activar"}
+                    </button>
+                  )}
+                  {u.id !== miId &&
+                    (borrando === u.id ? (
+                      <>
+                        <span>¿Eliminar?</span>
+                        <button type="button" className="boton-secundario" onClick={() => setBorrando(null)}>
+                          No
+                        </button>
+                        <button type="button" className="boton-peligro" onClick={() => borrar(u)}>
+                          Sí, eliminar
+                        </button>
+                      </>
+                    ) : (
+                      <button type="button" className="boton-peligro" onClick={() => setBorrando(u.id)}>
+                        Eliminar
+                      </button>
+                    ))}
+                </div>
+              )}
+
             </li>
           ))}
         </ul>
@@ -284,5 +427,136 @@ export default function AdminUsuarios({
       </article>
 
     </div>
+  );
+}
+
+
+interface EditarUsuarioProps {
+  usuario: Usuario;
+  accessToken: string;
+  onRefreshToken: (accessToken: string) => void;
+  esYo: boolean;
+  onGuardado: (usuario: Usuario) => void;
+  onCancelar: () => void;
+}
+
+
+function EditarUsuario({
+  usuario,
+  accessToken,
+  onRefreshToken,
+  esYo,
+  onGuardado,
+  onCancelar,
+}: EditarUsuarioProps) {
+
+  const [valores, setValores] = useState({
+    username: usuario.username,
+    first_name: usuario.first_name,
+    last_name: usuario.last_name,
+    email: usuario.email,
+    telefono: usuario.telefono,
+    password: "",
+  });
+  const [rol, setRol] = useState<Rol>(usuario.rol);
+  const [errores, setErrores] = useState<Record<string, string>>({});
+  const [guardando, setGuardando] = useState(false);
+
+  const campos: [keyof typeof valores, string, string?][] = [
+    ["username", "Usuario"],
+    ["first_name", "Nombre"],
+    ["last_name", "Apellido"],
+    ["email", "Correo electrónico", "email"],
+    ["telefono", "Teléfono", "tel"],
+    ["password", "Nueva contraseña (opcional)"],
+  ];
+
+
+  async function guardar(evento: FormEvent) {
+
+    evento.preventDefault();
+    setGuardando(true);
+    setErrores({});
+
+    const datos: Record<string, string> = {
+      username: valores.username.trim(),
+      first_name: valores.first_name.trim(),
+      last_name: valores.last_name.trim(),
+      email: valores.email.trim(),
+      telefono: valores.telefono.trim(),
+    };
+
+    if (valores.password) datos.password = valores.password;
+    if (!esYo) datos.rol = rol;
+
+    try {
+
+      onGuardado(
+        await actualizarUsuario(accessToken, onRefreshToken, usuario.id, datos)
+      );
+
+    } catch (e) {
+
+      setErrores(
+        e instanceof ErrorDeValidacion
+          ? e.campos
+          : { general: "No se pudieron guardar los cambios." }
+      );
+
+    } finally {
+
+      setGuardando(false);
+
+    }
+  }
+
+
+  return (
+    <form className="editar-usuario" onSubmit={guardar} noValidate>
+
+      {!esYo && (
+        <fieldset className="campo moneda-opciones">
+          <legend>Rol</legend>
+          {ROLES.map((r) => (
+            <label key={r.valor}>
+              <input
+                type="radio"
+                name={`rol-${usuario.id}`}
+                checked={rol === r.valor}
+                onChange={() => setRol(r.valor)}
+              />
+              {r.texto}
+            </label>
+          ))}
+        </fieldset>
+      )}
+
+      {campos.map(([id, etiqueta, tipo]) => (
+        <div className="campo" key={id}>
+          <label htmlFor={`eu-${usuario.id}-${id}`}>{etiqueta}</label>
+          <input
+            id={`eu-${usuario.id}-${id}`}
+            type={tipo ?? "text"}
+            value={valores[id]}
+            autoComplete="off"
+            onChange={(e) => setValores({ ...valores, [id]: e.target.value })}
+          />
+          {errores[id] && <p className="error">{errores[id]}</p>}
+        </div>
+      ))}
+
+      {errores.rol && <p className="error">{errores.rol}</p>}
+      {errores.general && <p className="error" role="alert">{errores.general}</p>}
+
+      <div className="acciones-form">
+        <button type="button" className="boton-secundario" onClick={onCancelar}>
+          Cancelar
+        </button>
+        <button type="submit" className="boton-principal pequeno" disabled={guardando}>
+          {guardando ? "Guardando..." : "Guardar cambios"}
+        </button>
+      </div>
+
+    </form>
   );
 }

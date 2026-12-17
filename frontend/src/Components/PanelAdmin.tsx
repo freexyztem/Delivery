@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import {
   obtenerEnvios,
+  obtenerGastos,
   obtenerMensajes,
   obtenerProductos,
   obtenerStaff,
@@ -10,6 +11,7 @@ import {
   obtenerViajes,
   type AsignacionStaff,
   type Envio,
+  type GastoViaje,
   type Mensaje,
   type Producto,
   type Tarifa,
@@ -18,12 +20,12 @@ import {
 } from "../Services/api";
 import AdminMensajes from "./AdminMensajes";
 import AdminProductos from "./AdminProductos";
-import AdminStaff from "./AdminStaff";
 import AdminUsuarios from "./AdminUsuarios";
+import AdminViajes from "./AdminViajes";
 import Cargando from "./Cargando";
 
 
-type Pestana = "productos" | "staff" | "mensajes" | "usuarios";
+type Pestana = "productos" | "viajes" | "mensajes" | "usuarios";
 
 
 interface PanelAdminProps {
@@ -46,6 +48,7 @@ export default function PanelAdmin({
   const [productos, setProductos] = useState<Producto[]>([]);
   const [usuarios, setUsuarios] = useState<Usuario[]>([]);
   const [asignaciones, setAsignaciones] = useState<AsignacionStaff[]>([]);
+  const [gastos, setGastos] = useState<GastoViaje[]>([]);
   const [mensajes, setMensajes] = useState<Mensaje[]>([]);
   const [tarifas, setTarifas] = useState<Tarifa[]>([]);
 
@@ -83,7 +86,7 @@ export default function PanelAdmin({
         setCargando(true);
         setError("");
 
-        const [e, v, p, u, s, m, t] = await Promise.all([
+        const [e, v, p, u, s, m, t, g] = await Promise.all([
           obtenerEnvios(accessToken, onRefreshToken),
           obtenerViajes(accessToken, onRefreshToken),
           obtenerProductos(accessToken, onRefreshToken),
@@ -91,6 +94,7 @@ export default function PanelAdmin({
           obtenerStaff(accessToken, onRefreshToken),
           obtenerMensajes(accessToken, onRefreshToken),
           obtenerTarifas(accessToken, onRefreshToken),
+          obtenerGastos(accessToken, onRefreshToken),
         ]);
 
         setEnvios(e);
@@ -100,6 +104,7 @@ export default function PanelAdmin({
         setAsignaciones(s);
         setMensajes(m);
         setTarifas(t);
+        setGastos(g);
 
       } catch (error) {
 
@@ -143,7 +148,7 @@ export default function PanelAdmin({
 
   const pestanas: { id: Pestana; texto: string }[] = [
     { id: "productos", texto: pendientes ? `Productos (${pendientes})` : "Productos" },
-    { id: "staff", texto: "Staff" },
+    { id: "viajes", texto: "Viajes" },
     { id: "mensajes", texto: "Mensajes" },
     { id: "usuarios", texto: "Usuarios" },
   ];
@@ -188,17 +193,24 @@ export default function PanelAdmin({
         />
       )}
 
-      {pestana === "staff" && (
-        <AdminStaff
+      {pestana === "viajes" && (
+        <AdminViajes
           accessToken={accessToken}
           onRefreshToken={onRefreshToken}
           viajes={viajes}
           usuarios={usuarios}
           asignaciones={asignaciones}
-          onAsignada={(a) => setAsignaciones([...asignaciones, a])}
-          onQuitada={(id) =>
-            setAsignaciones(asignaciones.filter((a) => a.id !== id))
+          gastos={gastos}
+          onViaje={(v) =>
+            setViajes(
+              viajes.some((x) => x.id === v.id)
+                ? viajes.map((x) => (x.id === v.id ? v : x))
+                : [...viajes, v]
+            )
           }
+          onViajeEliminado={(id) => setViajes(viajes.filter((v) => v.id !== id))}
+          onAsignaciones={setAsignaciones}
+          onGastos={setGastos}
         />
       )}
 
@@ -207,7 +219,15 @@ export default function PanelAdmin({
           accessToken={accessToken}
           onRefreshToken={onRefreshToken}
           usuarios={usuarios}
+          miId={miId}
           onCreado={(nuevo) => setUsuarios([...usuarios, nuevo])}
+          onActualizado={(u) =>
+            setUsuarios(usuarios.map((x) => (x.id === u.id ? u : x)))
+          }
+          onEliminado={(id) => {
+            setUsuarios(usuarios.filter((x) => x.id !== id));
+            setAsignaciones(asignaciones.filter((a) => a.usuario !== id));
+          }}
         />
       )}
 
