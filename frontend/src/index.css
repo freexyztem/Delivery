@@ -1115,3 +1115,17 @@ form.editar-usuario div,
   flex: 1 1 160px;
   min-width: 0;
 }
+
+/* ---- Pestañas principales: más grandes que los filtros y botones ---- */
+.pestanas {
+  gap: 10px;
+  margin-bottom: 22px;
+}
+.pestana {
+  flex: 1 1 auto;
+  min-height: 52px;
+  padding: 14px 22px;
+  font-size: 17px;
+  font-weight: 700;
+  text-align: center;
+}
