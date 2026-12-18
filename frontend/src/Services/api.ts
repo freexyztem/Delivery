@@ -108,6 +108,22 @@ export class ErrorDeValidacion extends Error {
 }
 
 
+// Texto de error para mostrar al usuario: el mensaje del servidor si lo
+// hay (400 por campo o "detail"), si no el texto por defecto.
+export function mensajeDeError(e: unknown, defecto: string) {
+
+  if (e instanceof ErrorDeValidacion) {
+    return Object.values(e.campos)[0] ?? defecto;
+  }
+
+  if (e instanceof Error && e.message && !e.message.startsWith("Error ")) {
+    return e.message;
+  }
+
+  return defecto;
+}
+
+
 // ============================================================
 // SESIÓN
 // ============================================================

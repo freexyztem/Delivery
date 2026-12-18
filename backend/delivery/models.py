@@ -765,11 +765,46 @@ class MarcaEnvio(models.Model):
         return f"{self.envio.sku} · {self.rol}"
 
 
-def marcar_envio(envio, rol, usuario, escaneado=False):
+# Orden en que se cumplen los pasos: nadie puede saltarse uno anterior.
+ORDEN_ROLES = [
+    StaffViaje.Rol.EMPACADOR,
+    StaffViaje.Rol.VIAJERO,
+    StaffViaje.Rol.DISTRIBUIDOR,
+    StaffViaje.Rol.REPARTIDOR,
+]
+
+
+class PasoFueraDeOrden(Exception):
+    """Se intentó marcar o desmarcar saltándose un paso."""
+
+
+def _texto_roles(roles):
+    return ", ".join(StaffViaje.Rol(r).label for r in roles)
+
+
+def marcar_envio(envio, rol, usuario, escaneado=False, cascada=False):
     """
     Marca el check del rol. Devuelve False si ya estaba marcado.
+
+    Los pasos van en orden: si falta alguno anterior, el staff recibe
+    PasoFueraDeOrden. Con cascada=True (administrador) se marcan también
+    los pasos anteriores que faltaran.
+
     El estado avanza al del rol, pero nunca retrocede.
     """
+
+    marcados = set(envio.marcas.values_list("rol", flat=True))
+    previos = ORDEN_ROLES[: ORDEN_ROLES.index(rol)]
+    faltan = [r for r in previos if r not in marcados]
+
+    if faltan and not cascada:
+        raise PasoFueraDeOrden(
+            f"Aún falta el paso anterior: {_texto_roles(faltan)}. "
+            "No se puede saltar."
+        )
+
+    for r in faltan:
+        MarcaEnvio.objects.create(envio=envio, rol=r, usuario=usuario)
 
     _, creada = MarcaEnvio.objects.get_or_create(
         envio=envio,
@@ -777,34 +812,47 @@ def marcar_envio(envio, rol, usuario, escaneado=False):
         defaults={"usuario": usuario, "escaneado": escaneado},
     )
 
-    if not creada:
-        return False
-
     destino = ESTADO_POR_ROL[rol]
 
     if _ORDEN_ESTADOS.index(destino) > _ORDEN_ESTADOS.index(envio.estado_entrega):
         envio.estado_entrega = destino
         envio.save(update_fields=["estado_entrega", "actualizado_en"])
 
-    return True
+    return creada or bool(faltan)
 
 
-def desmarcar_envio(envio, rol):
+def desmarcar_envio(envio, rol, cascada=False):
     """
-    Quita el check del rol. Si el estado actual era el de ese rol,
-    vuelve al del check anterior (o al primero).
+    Quita el check del rol. Si ya hay pasos posteriores marcados, el
+    staff recibe PasoFueraDeOrden; con cascada=True (administrador) se
+    quitan también esos pasos posteriores.
+
+    Si el estado actual era el de un check quitado, vuelve al del check
+    anterior que quede (o al primero).
     """
 
-    MarcaEnvio.objects.filter(envio=envio, rol=rol).delete()
+    posteriores = ORDEN_ROLES[ORDEN_ROLES.index(rol) + 1:]
+    marcados = set(envio.marcas.values_list("rol", flat=True))
+    afectados = [r for r in posteriores if r in marcados]
 
-    if envio.estado_entrega != ESTADO_POR_ROL[rol]:
+    if afectados and not cascada:
+        raise PasoFueraDeOrden(
+            f"No se puede quitar: ya se marcó un paso posterior "
+            f"({_texto_roles(afectados)})."
+        )
+
+    quitados = [rol, *afectados]
+
+    MarcaEnvio.objects.filter(envio=envio, rol__in=quitados).delete()
+
+    estados_quitados = {ESTADO_POR_ROL[r] for r in quitados}
+
+    if envio.estado_entrega not in estados_quitados:
         return
 
     restantes = [
-        ESTADO_POR_ROL[m.rol]
-        for m in envio.marcas.all()
-        if _ORDEN_ESTADOS.index(ESTADO_POR_ROL[m.rol])
-        < _ORDEN_ESTADOS.index(envio.estado_entrega)
+        ESTADO_POR_ROL[r]
+        for r in MarcaEnvio.objects.filter(envio=envio).values_list("rol", flat=True)
     ]
 
     envio.estado_entrega = (

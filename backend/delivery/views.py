@@ -21,6 +21,7 @@ from .models import (
     Mensaje,
     marcar_envio,
     desmarcar_envio,
+    PasoFueraDeOrden,
 )
 
 from .permissions import (
@@ -333,12 +334,19 @@ class EnvioViewSet(VistaPorRol):
 
         self._validar_rol(request.user, envio.viaje_id, rol)
 
-        with transaction.atomic():
-            if marcado:
-                self._validar_marcable(envio)
-                marcar_envio(envio, rol, request.user)
-            else:
-                desmarcar_envio(envio, rol)
+        # El administrador puede saltarse pasos (se marcan o quitan en
+        # cadena); el staff tiene que respetar el orden.
+        cascada = request.user.is_superuser
+
+        try:
+            with transaction.atomic():
+                if marcado:
+                    self._validar_marcable(envio)
+                    marcar_envio(envio, rol, request.user, cascada=cascada)
+                else:
+                    desmarcar_envio(envio, rol, cascada=cascada)
+        except PasoFueraDeOrden as error:
+            raise ValidationError({"detail": str(error)})
 
         envio.refresh_from_db()
 
@@ -370,8 +378,17 @@ class EnvioViewSet(VistaPorRol):
 
         self._validar_marcable(envio)
 
-        with transaction.atomic():
-            nuevo = marcar_envio(envio, rol, request.user, escaneado=True)
+        try:
+            with transaction.atomic():
+                nuevo = marcar_envio(
+                    envio,
+                    rol,
+                    request.user,
+                    escaneado=True,
+                    cascada=request.user.is_superuser,
+                )
+        except PasoFueraDeOrden as error:
+            raise ValidationError({"detail": str(error)})
 
         envio.refresh_from_db()
 

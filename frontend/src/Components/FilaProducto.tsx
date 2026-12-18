@@ -5,6 +5,7 @@ import {
   actualizarEnvio,
   eliminarEnvio,
   marcarEnvio,
+  mensajeDeError,
   type DatosEnvio,
   type Envio,
   type Producto,
@@ -253,9 +254,9 @@ export default function FilaProducto({
         await marcarEnvio(accessToken, onRefreshToken, envio.id, rol, marcado)
       );
 
-    } catch {
+    } catch (e) {
 
-      setError("No se pudo cambiar la marca.");
+      setError(mensajeDeError(e, "No se pudo cambiar la marca."));
 
     } finally {
 

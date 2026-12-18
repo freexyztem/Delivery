@@ -1161,22 +1161,84 @@ class MarcasYEscaneoTest(DatosBase, APITestCase):
     def test_cliente_no_puede(self):
         self.assertEqual(self.marcar(self.ana).status_code, 403)
 
-    def test_admin_marca_cualquier_rol_y_el_estado_no_retrocede(self):
+    def test_admin_marca_un_paso_y_se_marcan_todos_los_anteriores(self):
+        r = self.marcar(self.admin, rol="REPARTIDOR")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(
+            set(r.data["marcas"]),
+            {"EMPACADOR", "VIAJERO", "DISTRIBUIDOR", "REPARTIDOR"},
+        )
+        self.assertEqual(r.data["estado_entrega"], "ENTREGADO")
+
+    def test_admin_quita_un_paso_y_se_quitan_los_posteriores(self):
         self.marcar(self.admin, rol="DISTRIBUIDOR")
-        r = self.marcar(self.admin, rol="EMPACADOR")
-        self.assertEqual(r.data["estado_entrega"], "RECIBIDO")
-        # Quitar el empaque no baja el estado, que es de un rol posterior.
+        r = self.marcar(self.admin, rol="VIAJERO", marcado=False)
+        self.assertEqual(r.data["marcas"], ["EMPACADOR"])
+        self.assertEqual(r.data["estado_entrega"], "EMPACANDO")
         r = self.marcar(self.admin, rol="EMPACADOR", marcado=False)
-        self.assertEqual(r.data["estado_entrega"], "RECIBIDO")
-        # Quitar el último vuelve al check anterior (ninguno -> primero).
-        r = self.marcar(self.admin, rol="DISTRIBUIDOR", marcado=False)
+        self.assertEqual(r.data["marcas"], [])
         self.assertEqual(r.data["estado_entrega"], "PENDIENTE")
 
-    def test_desmarcar_vuelve_al_check_anterior(self):
-        self.marcar(self.admin, rol="EMPACADOR")
-        self.marcar(self.admin, rol="VIAJERO")
-        r = self.marcar(self.admin, rol="VIAJERO", marcado=False)
+    def test_staff_no_puede_saltarse_un_paso(self):
+        StaffViaje.objects.create(
+            viaje=self.viaje_ana, usuario=self.staff, rol="VIAJERO"
+        )
+        r = self.marcar(self.staff, rol="VIAJERO")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("Empacador", r.data["detail"])
+        self.assertEqual(MarcaEnvio.objects.filter(envio=self.envio_ana).count(), 0)
+        # El repartidor del fixture tampoco, sin los pasos previos.
+        r = self.marcar(self.staff, rol="REPARTIDOR")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("Empacador, Viajero, Distribuidor", r.data["detail"])
+        self.assertEqual(self.envio_ana.estado_entrega, "PENDIENTE")
+
+    def test_staff_marca_en_orden(self):
+        for rol in ("EMPACADOR", "VIAJERO", "DISTRIBUIDOR", "REPARTIDOR"):
+            StaffViaje.objects.get_or_create(
+                viaje=self.viaje_ana, usuario=self.staff, rol=rol
+            )
+        for rol in ("EMPACADOR", "VIAJERO", "DISTRIBUIDOR", "REPARTIDOR"):
+            self.assertEqual(self.marcar(self.staff, rol=rol).status_code, 200)
+        self.envio_ana.refresh_from_db()
+        self.assertEqual(self.envio_ana.estado_entrega, "ENTREGADO")
+
+    def test_staff_no_quita_un_paso_con_posteriores_marcados(self):
+        StaffViaje.objects.create(
+            viaje=self.viaje_ana, usuario=self.staff, rol="VIAJERO"
+        )
+        self.marcar(self.staff, rol="EMPACADOR")
+        self.marcar(self.staff, rol="VIAJERO")
+        r = self.marcar(self.staff, rol="EMPACADOR", marcado=False)
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(MarcaEnvio.objects.filter(envio=self.envio_ana).count(), 2)
+        # El último sí se puede quitar y el estado vuelve atrás.
+        r = self.marcar(self.staff, rol="VIAJERO", marcado=False)
+        self.assertEqual(r.status_code, 200)
         self.assertEqual(r.data["estado_entrega"], "EMPACANDO")
+
+    def test_escanear_tampoco_salta_pasos(self):
+        StaffViaje.objects.create(
+            viaje=self.viaje_ana, usuario=self.staff, rol="VIAJERO"
+        )
+        self.client.force_authenticate(self.staff)
+        r = self.client.post(
+            "/api/envios/escanear/",
+            {"codigo": self.sku, "viaje": self.viaje_ana.id, "rol": "VIAJERO"},
+            format="json",
+        )
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("Empacador", r.data["detail"])
+        self.assertEqual(MarcaEnvio.objects.count(), 0)
+        # El admin escaneando sí marca también los anteriores.
+        self.client.force_authenticate(self.admin)
+        r = self.client.post(
+            "/api/envios/escanear/",
+            {"codigo": self.sku, "viaje": self.viaje_ana.id, "rol": "VIAJERO"},
+            format="json",
+        )
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(set(r.data["envio"]["marcas"]), {"EMPACADOR", "VIAJERO"})
 
     def test_no_se_marca_un_producto_sin_aprobar_o_desactivado(self):
         self.envio_ana.activo = False

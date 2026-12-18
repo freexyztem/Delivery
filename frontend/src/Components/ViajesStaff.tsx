@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import {
   escanearCodigo,
   marcarEnvio,
+  mensajeDeError,
   obtenerEnvios,
   obtenerProductos,
   obtenerStaff,
@@ -120,8 +121,8 @@ export default function ViajesStaff({
       reemplazar(
         await marcarEnvio(accessToken, onRefreshToken, envio.id, rolActual, marcado)
       );
-    } catch {
-      setErrorMarca("No se pudo cambiar la marca. Inténtalo de nuevo.");
+    } catch (e) {
+      setErrorMarca(mensajeDeError(e, "No se pudo cambiar la marca. Inténtalo de nuevo."));
     }
   }
 
@@ -156,10 +157,7 @@ export default function ViajesStaff({
 
       return {
         ok: false,
-        texto:
-          e instanceof Error && !e.message.startsWith("Error ")
-            ? e.message
-            : "No se pudo marcar el producto.",
+        texto: mensajeDeError(e, "No se pudo marcar el producto."),
       };
 
     }
@@ -264,7 +262,7 @@ export default function ViajesStaff({
               </div>
             )}
 
-            {abierto && errorMarca && (
+            {abierto && errorMarca && escaneando !== viaje.id && (
               <p className="error" role="alert">{errorMarca}</p>
             )}
 
