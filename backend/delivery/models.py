@@ -542,6 +542,9 @@ class Envio(models.Model):
 
     motivo_rechazo = models.CharField(max_length=200, blank=True)
 
+    # Se activa cuando el administrador imprime el QR al menos una vez.
+    qr_impreso = models.BooleanField(default=False)
+
     estado_entrega = models.CharField(
         max_length=20,
         choices=EstadoEntrega.choices,

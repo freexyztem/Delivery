@@ -441,6 +441,7 @@ class EnvioSerializer(CamposSoloAdminMixin, serializers.ModelSerializer):
             "activo",
             "rechazado",
             "motivo_rechazo",
+            "qr_impreso",
             "estado_entrega",
             "estado_pago",
             "subtotal",

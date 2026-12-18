@@ -29,6 +29,7 @@ export interface Envio {
   activo: boolean;
   rechazado: boolean;
   motivo_rechazo: string;
+  qr_impreso: boolean;
   estado_entrega: string;
   estado_pago: string;
   subtotal: string;
@@ -780,3 +781,10 @@ export const obtenerCambios = (
   if (opciones.limit) q.set("limit", String(opciones.limit));
   return pedir<RegistroCambio[]>(`cambios/?${q}`, t, r);
 };
+
+// Anota que ya se imprimió el QR de estos productos (solo administrador).
+export const marcarImpresos = (t: string, r: OnRefresh, ids: number[]) =>
+  pedir<Envio[]>("envios/marcar-impresos/", t, r, {
+    method: "POST",
+    datos: { ids },
+  });

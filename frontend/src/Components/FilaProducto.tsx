@@ -4,6 +4,7 @@ import {
   ErrorDeValidacion,
   actualizarEnvio,
   eliminarEnvio,
+  marcarImpresos,
   type DatosEnvio,
   type Envio,
   type Producto,
@@ -240,6 +241,23 @@ export default function FilaProducto({
   }
 
 
+  // Tras el cuadro de impresión se anota que el QR ya salió.
+  async function alTerminarImpresion() {
+
+    setImprimiendo(false);
+
+    try {
+
+      const [actualizado] = await marcarImpresos(accessToken, onRefreshToken, [envio.id]);
+
+      if (actualizado) onCambio(actualizado);
+
+    } catch {
+      // Solo es un recordatorio visual; no se interrumpe al usuario.
+    }
+  }
+
+
   async function eliminar() {
 
     setOcupado(true);
@@ -270,7 +288,7 @@ export default function FilaProducto({
   const inactivo = !envio.activo;
 
   return (
-    <li className={inactivo ? "fila-producto inactivo" : "fila-producto"}>
+    <li className={`fila-producto${inactivo ? " inactivo" : ""}${envio.qr_impreso && !inactivo ? " qr-impreso" : ""}`}>
 
       <div className="fila-admin">
 
@@ -363,13 +381,15 @@ export default function FilaProducto({
           {envio.activo ? "Desactivar" : "Activar"}
         </button>
 
-        <button
-          type="button"
-          className="boton-secundario"
-          onClick={() => setImprimiendo(true)}
-        >
-          Imprimir QR
-        </button>
+        {envio.activo && !envio.rechazado && (
+          <button
+            type="button"
+            className={envio.qr_impreso ? "boton-secundario impreso" : "boton-secundario"}
+            onClick={() => setImprimiendo(true)}
+          >
+            {envio.qr_impreso ? "QR impreso ✓" : "Imprimir QR"}
+          </button>
+        )}
 
         <button
           type="button"
@@ -421,7 +441,7 @@ export default function FilaProducto({
       {imprimiendo && (
         <HojaQR
           etiquetas={[{ sku: envio.sku }]}
-          onTerminar={() => setImprimiendo(false)}
+          onTerminar={alTerminarImpresion}
         />
       )}
 

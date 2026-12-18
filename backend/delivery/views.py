@@ -359,6 +359,27 @@ class EnvioViewSet(VistaPorRol):
 
         return Response(self.get_serializer(envio).data)
 
+    @action(detail=False, methods=["post"], url_path="marcar-impresos")
+    def marcar_impresos(self, request):
+        """El administrador anota qué etiquetas QR ya se imprimieron."""
+
+        if not request.user.is_superuser:
+            raise PermissionDenied()
+
+        ids = request.data.get("ids")
+
+        if not isinstance(ids, list) or not all(isinstance(i, int) for i in ids):
+            raise ValidationError({"detail": "Indica la lista de productos."})
+
+        # Rechazados y desactivados no llevan etiqueta.
+        Envio.objects.filter(
+            id__in=ids, activo=True, rechazado=False
+        ).update(qr_impreso=True)
+
+        envios = Envio.objects.filter(id__in=ids)
+
+        return Response(self.get_serializer(envios, many=True).data)
+
     @action(detail=False, methods=["post"])
     def escanear(self, request):
 

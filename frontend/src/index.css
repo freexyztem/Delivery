@@ -961,7 +961,7 @@ form.tarjeta-admin h3 {
   font-size: 15px;
 }
 .viaje-admin h4 {
-  margin: 16px 0 6px;
+  margin: 28px 0 10px;
   font-size: 14px;
 }
 .zona-peligro,
@@ -1421,4 +1421,40 @@ form.editar-usuario div,
   white-space: pre-wrap;
   font: 13px/1.4 inherit;
   color: #374151;
+}
+
+
+/* ---- QR impreso y más aire entre secciones del viaje ---- */
+.fila-producto.qr-impreso {
+  background: rgba(34, 197, 94, 0.12);
+  border-left: 4px solid #22c55e;
+  border-radius: 10px;
+  padding-left: 8px;
+}
+.boton-secundario.impreso {
+  background: #22c55e;
+  border-color: #22c55e;
+  color: #fff;
+}
+.acordeon-cuerpo > * + *,
+.viaje-admin > * + * {
+  margin-top: 8px;
+}
+.resumen-viaje {
+  margin: 12px 0 24px;
+}
+.clientes-viaje {
+  margin-top: 24px;
+}
+.cliente-viaje {
+  margin-bottom: 20px;
+}
+.cliente-viaje h4 {
+  margin: 20px 0 8px;
+}
+.acordeon-cuerpo .boton-desplegar {
+  margin-top: 16px;
+}
+.zona-peligro {
+  margin-top: 24px;
 }

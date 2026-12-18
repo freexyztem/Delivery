@@ -19,6 +19,7 @@ import {
   type Tarifa,
   type Usuario,
   type Viaje,
+  marcarImpresos,
 } from "../Services/api";
 import { formatearFecha } from "../Services/etapas";
 import { ROLES_STAFF, nombreDe } from "../Services/usuarios";
@@ -262,6 +263,25 @@ function TarjetaViaje({
   const todosSusEnvios = envios.filter((e) => e.viaje === viaje.id);
   // Los rechazados y desactivados no cuentan.
   const susEnvios = todosSusEnvios.filter((e) => e.activo && !e.rechazado);
+  async function alTerminarImpresion() {
+
+    setImprimiendo(false);
+
+    try {
+
+      const hechos = await marcarImpresos(
+        accessToken,
+        onRefreshToken,
+        susEnvios.map((e) => e.id)
+      );
+
+      hechos.forEach(onEnvio);
+
+    } catch {
+      // Es solo un recordatorio visual.
+    }
+  }
+
   const porAprobar = susEnvios.filter((e) => !e.aprobado).length;
 
   // Un cliente por bloque, con sus productos de este viaje.
@@ -525,6 +545,7 @@ function TarjetaViaje({
                 onClick={() => setImprimiendo(true)}
               >
                 Imprimir QR del viaje ({susEnvios.length})
+                {susEnvios.some((e) => !e.qr_impreso) ? ` · faltan ${susEnvios.filter((e) => !e.qr_impreso).length}` : " · todos impresos ✓"}
               </button>
 
               <select
@@ -553,7 +574,7 @@ function TarjetaViaje({
               etiquetas={[...susEnvios]
                 .sort((a, b) => a.sku.localeCompare(b.sku))
                 .map((e) => ({ sku: e.sku }))}
-              onTerminar={() => setImprimiendo(false)}
+              onTerminar={alTerminarImpresion}
             />
           )}
 

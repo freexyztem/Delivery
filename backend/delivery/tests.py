@@ -1507,3 +1507,33 @@ class RegistroCambiosTest(DatosBase, APITestCase):
         self.assertEqual(RegistroCambio.objects.count(), 0)
         self.entrar(self.staff)
         self.assertEqual(self.client.get("/api/cambios/").status_code, 403)
+
+
+class QrImpresoTest(DatosBase, APITestCase):
+
+    def test_admin_marca_impresos_y_se_ignoran_rechazados(self):
+        rechazado = self.envio_luis
+        rechazado.rechazado = True
+        rechazado.save()
+        self.client.force_authenticate(self.admin)
+        r = self.client.post(
+            "/api/envios/marcar-impresos/",
+            {"ids": [self.envio_ana.id, rechazado.id]},
+            format="json",
+        )
+        self.assertEqual(r.status_code, 200)
+        self.envio_ana.refresh_from_db()
+        rechazado.refresh_from_db()
+        self.assertTrue(self.envio_ana.qr_impreso)
+        self.assertFalse(rechazado.qr_impreso)
+        lista = self.client.get("/api/envios/").data
+        resultados = lista["results"] if isinstance(lista, dict) else lista
+        self.assertTrue(next(e for e in resultados if e["id"] == self.envio_ana.id)["qr_impreso"])
+
+    def test_solo_el_admin_puede(self):
+        for u in (self.ana, self.staff):
+            self.client.force_authenticate(u)
+            r = self.client.post(
+                "/api/envios/marcar-impresos/", {"ids": [self.envio_ana.id]}, format="json"
+            )
+            self.assertEqual(r.status_code, 403)
