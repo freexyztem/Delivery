@@ -190,7 +190,7 @@ export default function EscanerQR({ titulo, onCodigo, onCerrar }: EscanerQRProps
         <form className="escaner-manual" onSubmit={enviarManual}>
           <input
             aria-label="Código SKU"
-            placeholder="O escribe el SKU (GLZ-1-000001)"
+            placeholder="O escribe el SKU (20261228-C0002-001)"
             value={manual}
             autoCapitalize="characters"
             onChange={(e) => setManual(e.target.value)}

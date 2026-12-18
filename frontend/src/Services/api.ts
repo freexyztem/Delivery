@@ -731,3 +731,52 @@ export const marcarMensajeLeido = (t: string, r: OnRefresh, id: number) =>
     method: "PATCH",
     datos: { leido: true },
   });
+
+
+// ---- Conexiones y registro de cambios (solo administrador) ----
+
+export interface Conexion {
+  id: number;
+  usuario: number;
+  usuario_nombre: string;
+  username: string;
+  rol: string;
+  inicio: string;
+  ultimo_acceso: string;
+  cerrada_en: string | null;
+  en_linea: boolean;
+}
+
+export interface RegistroCambio {
+  id: number;
+  usuario: number | null;
+  usuario_nombre: string;
+  momento: string;
+  accion: string;
+  accion_texto: string;
+  entidad: string;
+  objeto: string;
+  detalle: string;
+}
+
+export const obtenerConexiones = (
+  t: string,
+  r: OnRefresh,
+  opciones: { enLinea?: boolean; limit?: number } = {}
+) => {
+  const q = new URLSearchParams();
+  if (opciones.enLinea) q.set("en_linea", "1");
+  if (opciones.limit) q.set("limit", String(opciones.limit));
+  return pedir<Conexion[]>(`conexiones/?${q}`, t, r);
+};
+
+export const obtenerCambios = (
+  t: string,
+  r: OnRefresh,
+  opciones: { usuario?: number; limit?: number } = {}
+) => {
+  const q = new URLSearchParams();
+  if (opciones.usuario) q.set("usuario", String(opciones.usuario));
+  if (opciones.limit) q.set("limit", String(opciones.limit));
+  return pedir<RegistroCambio[]>(`cambios/?${q}`, t, r);
+};

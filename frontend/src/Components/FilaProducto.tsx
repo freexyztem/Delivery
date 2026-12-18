@@ -4,8 +4,6 @@ import {
   ErrorDeValidacion,
   actualizarEnvio,
   eliminarEnvio,
-  marcarEnvio,
-  mensajeDeError,
   type DatosEnvio,
   type Envio,
   type Producto,
@@ -15,8 +13,7 @@ import {
 } from "../Services/api";
 import { textoDeCategoria } from "../Services/categorias";
 import { ETAPAS } from "../Services/etapas";
-import { ROLES_STAFF, nombreDe } from "../Services/usuarios";
-import BotonCheck from "./BotonCheck";
+import { nombreDe } from "../Services/usuarios";
 import HojaQR from "./HojaQR";
 import Dinero from "./Dinero";
 import IconoCategoria from "./IconoCategoria";
@@ -243,29 +240,6 @@ export default function FilaProducto({
   }
 
 
-  async function marcar(rol: string, marcado: boolean) {
-
-    setOcupado(true);
-    setError("");
-
-    try {
-
-      onCambio(
-        await marcarEnvio(accessToken, onRefreshToken, envio.id, rol, marcado)
-      );
-
-    } catch (e) {
-
-      setError(mensajeDeError(e, "No se pudo cambiar la marca."));
-
-    } finally {
-
-      setOcupado(false);
-
-    }
-  }
-
-
   async function eliminar() {
 
     setOcupado(true);
@@ -364,22 +338,6 @@ export default function FilaProducto({
         </div>
 
       </div>
-
-      {envio.aprobado && envio.activo && !envio.rechazado && (
-        <div className="marcas-roles" role="group" aria-label="Checks por rol">
-          {ROLES_STAFF.map((r) => (
-            <div key={r.valor} className="marca-rol">
-              <BotonCheck
-                marcado={envio.marcas.includes(r.valor)}
-                etiqueta={`${r.texto}: ${producto?.nombre ?? "producto"}`}
-                deshabilitado={ocupado}
-                onCambiar={(m) => marcar(r.valor, m)}
-              />
-              <span>{r.texto}</span>
-            </div>
-          ))}
-        </div>
-      )}
 
       <div className="acciones-producto">
 

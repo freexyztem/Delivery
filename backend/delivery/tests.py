@@ -11,8 +11,10 @@ from rest_framework.test import APITestCase
 
 from .bootstrap import crear_administrador_inicial
 from .models import (
+    Conexion,
     Envio,
     MarcaEnvio,
+    RegistroCambio,
     Mensaje,
     Producto,
     StaffViaje,
@@ -1289,3 +1291,219 @@ class MarcasYEscaneoTest(DatosBase, APITestCase):
             format="json",
         )
         self.assertEqual(r.status_code, 403)
+
+
+class PesoAntesDeEnviarTest(DatosBase, APITestCase):
+
+    def setUp(self):
+        self.client.force_authenticate(self.admin)
+        self.envio_ana.peso = Decimal("0")
+        self.envio_ana.save()
+        self.url = f"/api/envios/{self.envio_ana.id}/"
+
+    def test_no_se_envia_a_honduras_sin_peso(self):
+        r = self.client.patch(self.url, {"estado_entrega": "ENVIADO"}, format="json")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("estado_entrega", r.data)
+        # Con peso sí.
+        r = self.client.patch(
+            self.url, {"estado_entrega": "ENVIADO", "peso": "2"}, format="json"
+        )
+        self.assertEqual(r.status_code, 200)
+
+    def test_empacar_no_exige_peso(self):
+        r = self.client.patch(self.url, {"estado_entrega": "EMPACANDO"}, format="json")
+        self.assertEqual(r.status_code, 200)
+
+    def test_precio_fijo_tampoco_exime_del_peso(self):
+        r = self.client.patch(
+            self.url, {"estado_entrega": "ENTREGADO", "precio_fijo": "40"}, format="json"
+        )
+        self.assertEqual(r.status_code, 400)
+
+    def test_no_se_pone_peso_cero_si_ya_fue_enviado(self):
+        self.client.patch(self.url, {"estado_entrega": "ENVIADO", "peso": "2"}, format="json")
+        r = self.client.patch(self.url, {"peso": "0"}, format="json")
+        self.assertEqual(r.status_code, 400)
+        self.assertIn("peso", r.data)
+
+    def test_el_check_del_viajero_exige_peso_tambien_al_admin(self):
+        for quien in (self.admin,):
+            self.client.force_authenticate(quien)
+            r = self.client.post(
+                f"{self.url}marcar/", {"rol": "VIAJERO", "marcado": True}, format="json"
+            )
+            self.assertEqual(r.status_code, 400)
+            self.assertIn("peso", r.data["detail"].lower())
+        self.assertEqual(MarcaEnvio.objects.count(), 0)
+
+
+class EstadoSincronizaMarcasTest(DatosBase, APITestCase):
+
+    def test_el_selector_de_estado_marca_los_roles(self):
+        self.client.force_authenticate(self.admin)
+        url = f"/api/envios/{self.envio_ana.id}/"
+        casos = {
+            "ENTREGADO": {"EMPACADOR", "VIAJERO", "DISTRIBUIDOR", "REPARTIDOR"},
+            "ENTREGANDO": {"EMPACADOR", "VIAJERO", "DISTRIBUIDOR"},
+            "ENVIADO": {"EMPACADOR", "VIAJERO"},
+            "PENDIENTE": set(),
+        }
+        for estado, esperadas in casos.items():
+            r = self.client.patch(url, {"estado_entrega": estado}, format="json")
+            self.assertEqual(r.status_code, 200, estado)
+            self.assertEqual(set(r.data["marcas"]), esperadas, estado)
+
+
+class FormatoSkuTest(DatosBase, APITestCase):
+
+    def test_formato_fecha_cliente_numero(self):
+        self.assertEqual(
+            self.envio_ana.sku, f"20261220-C{self.ana.id:04d}-001"
+        )
+        self.assertEqual(
+            self.envio_luis.sku, f"20261227-C{self.luis.id:04d}-001"
+        )
+
+    def test_el_numero_sigue_y_no_se_reutiliza(self):
+        def nuevo(nombre):
+            p = Producto.objects.create(nombre=nombre, cliente=self.ana)
+            return Envio.objects.create(viaje=self.viaje_ana, producto=p, tarifa=self.tarifa, peso=Decimal("1"))
+
+        segundo = nuevo("A")
+        tercero = nuevo("B")
+        self.assertTrue(segundo.sku.endswith("-002"))
+        self.assertTrue(tercero.sku.endswith("-003"))
+        segundo.delete()
+        cuarto = nuevo("C")
+        self.assertTrue(cuarto.sku.endswith("-004"))
+
+    def test_escanear_con_el_nuevo_sku(self):
+        StaffViaje.objects.get_or_create(
+            viaje=self.viaje_ana, usuario=self.staff, rol="EMPACADOR"
+        )
+        self.client.force_authenticate(self.staff)
+        r = self.client.post(
+            "/api/envios/escanear/",
+            {"codigo": self.envio_ana.sku, "viaje": self.viaje_ana.id, "rol": "EMPACADOR"},
+            format="json",
+        )
+        self.assertEqual(r.status_code, 200)
+
+
+class ConexionesTest(DatosBase, APITestCase):
+
+    CLAVE = "Clave-larga-123"
+
+    def setUp(self):
+        from delivery import actividad
+        actividad._ultima_anotacion.clear()
+
+    def entrar(self, usuario):
+        r = self.client.post(
+            "/api/token/", {"username": usuario.username, "password": self.CLAVE}, format="json"
+        )
+        self.assertEqual(r.status_code, 200)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {r.data['access']}")
+        return r.data
+
+    def test_el_inicio_de_sesion_queda_registrado_y_se_ve_en_linea(self):
+        self.entrar(self.ana)
+        self.entrar(self.staff)
+        self.client.credentials()
+        self.entrar(self.admin)
+        r = self.client.get("/api/conexiones/?en_linea=1")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual({c["username"] for c in r.data}, {"ana", "staff", "admin"})
+        self.assertTrue(all(c["en_linea"] for c in r.data))
+
+        historial = self.client.get("/api/conexiones/").data
+        self.assertEqual(len(historial), 3)
+
+    def test_cerrar_sesion_la_cierra_y_la_inactividad_la_apaga(self):
+        from datetime import timedelta
+        from django.utils import timezone
+
+        tokens = self.entrar(self.ana)
+        self.client.credentials()
+        self.client.post("/api/token/logout/", {"refresh": tokens["refresh"]}, format="json")
+        self.assertIsNotNone(Conexion.objects.get(usuario=self.ana).cerrada_en)
+
+        # Sin actividad en 5 minutos deja de estar en línea.
+        self.entrar(self.luis)
+        Conexion.objects.filter(usuario=self.luis).update(
+            ultimo_acceso=timezone.now() - timedelta(minutes=10)
+        )
+        self.client.credentials()
+        self.entrar(self.admin)
+        nombres = {c["username"] for c in self.client.get("/api/conexiones/?en_linea=1").data}
+        self.assertEqual(nombres, {"admin"})
+
+    def test_solo_el_admin_ve_las_conexiones(self):
+        self.entrar(self.ana)
+        self.assertEqual(self.client.get("/api/conexiones/").status_code, 403)
+
+    def test_un_nuevo_inicio_cierra_la_sesion_anterior(self):
+        self.entrar(self.ana)
+        self.entrar(self.ana)
+        self.assertEqual(Conexion.objects.filter(usuario=self.ana).count(), 2)
+        self.assertEqual(
+            Conexion.objects.filter(usuario=self.ana, cerrada_en__isnull=True).count(), 1
+        )
+
+
+class RegistroCambiosTest(DatosBase, APITestCase):
+
+    CLAVE = "Clave-larga-123"
+
+    def entrar(self, usuario):
+        r = self.client.post(
+            "/api/token/", {"username": usuario.username, "password": self.CLAVE}, format="json"
+        )
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {r.data['access']}")
+
+    def test_registra_quien_cuando_y_que_cambio(self):
+        self.entrar(self.admin)
+        r = self.client.patch(
+            f"/api/envios/{self.envio_ana.id}/", {"peso": "7"}, format="json"
+        )
+        self.assertEqual(r.status_code, 200)
+        fila = self.client.get("/api/cambios/").data[0]
+        self.assertEqual(fila["usuario_nombre"], "admin")
+        self.assertEqual(fila["accion"], "EDITAR")
+        self.assertEqual(fila["entidad"], "Envío")
+        self.assertIn("Peso: 5 → 7", fila["detalle"])
+        self.assertTrue(fila["momento"])
+
+    def test_registra_creaciones_borrados_y_marcas(self):
+        self.entrar(self.admin)
+        v = self.client.post("/api/viajes/", {"fecha": "2027-03-01"}, format="json")
+        self.client.delete(f"/api/viajes/{v.data['id']}/")
+        self.client.post(
+            f"/api/envios/{self.envio_ana.id}/marcar/",
+            {"rol": "EMPACADOR", "marcado": True},
+            format="json",
+        )
+        acciones = [(f["accion"], f["entidad"]) for f in self.client.get("/api/cambios/").data]
+        self.assertIn(("CREAR", "Viaje"), acciones)
+        self.assertIn(("ELIMINAR", "Viaje"), acciones)
+        self.assertIn(("MARCAR", "Marca"), acciones)
+
+    def test_registra_los_cambios_del_cliente_y_no_guarda_claves(self):
+        self.entrar(self.ana)
+        self.client.patch("/api/usuario/", {"telefono": "555"}, format="json")
+        self.entrar(self.admin)
+        self.client.patch(
+            f"/api/usuarios/{self.luis.id}/", {"password": "Otra-clave-segura-9"}, format="json"
+        )
+        filas = self.client.get("/api/cambios/").data
+        self.assertTrue(any("Contraseña: cambiada" in f["detalle"] for f in filas))
+        self.assertFalse(any("Otra-clave" in f["detalle"] for f in filas))
+        self.assertTrue(any(f["usuario_nombre"] == "ana" for f in filas))
+
+    def test_solo_admin_y_sin_usuario_no_se_registra(self):
+        RegistroCambio.objects.all().delete()
+        Viaje.objects.create(fecha="2027-05-05")  # sin sesión: no se anota
+        self.assertEqual(RegistroCambio.objects.count(), 0)
+        self.entrar(self.staff)
+        self.assertEqual(self.client.get("/api/cambios/").status_code, 403)

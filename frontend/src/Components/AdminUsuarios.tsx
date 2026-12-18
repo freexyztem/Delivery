@@ -1,10 +1,12 @@
-import { useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 import {
   ErrorDeValidacion,
   actualizarUsuario,
   crearUsuario,
   eliminarUsuario,
+  obtenerConexiones,
+  type Conexion,
   type Rol,
   type Usuario,
 } from "../Services/api";
@@ -68,6 +70,30 @@ export default function AdminUsuarios({
 }: AdminUsuariosProps) {
 
   const [filtro, setFiltro] = useState<FiltroRol>("todos");
+  const [enLinea, setEnLinea] = useState<Conexion[]>([]);
+  const [historial, setHistorial] = useState<Conexion[]>([]);
+  const [verHistorial, setVerHistorial] = useState(false);
+
+  const cargarConexiones = useCallback(async () => {
+    try {
+      setEnLinea(await obtenerConexiones(accessToken, onRefreshToken, { enLinea: true }));
+      if (verHistorial) {
+        setHistorial(await obtenerConexiones(accessToken, onRefreshToken, { limit: 100 }));
+      }
+    } catch {
+      // Es informativo: si falla se reintenta en el siguiente ciclo.
+    }
+  }, [accessToken, onRefreshToken, verHistorial]);
+
+  useEffect(() => {
+    const inicio = window.setTimeout(cargarConexiones, 0);
+    const id = window.setInterval(cargarConexiones, 30000);
+    return () => {
+      window.clearTimeout(inicio);
+      window.clearInterval(id);
+    };
+  }, [cargarConexiones]);
+
   const [editando, setEditando] = useState<number | null>(null);
   const [borrando, setBorrando] = useState<number | null>(null);
   const [avisoLista, setAvisoLista] = useState("");
@@ -220,6 +246,42 @@ export default function AdminUsuarios({
 
   return (
     <div className="admin-usuarios">
+
+      <section className="tarjeta-admin conectados" aria-label="Usuarios conectados">
+        <h3>Conectados ahora ({enLinea.length})</h3>
+        {enLinea.length === 0 && <p className="vacio">Nadie conectado.</p>}
+        {enLinea.map((c) => (
+          <div key={c.id} className="fila-conexion">
+            <span className="punto-linea" aria-hidden="true" />
+            <span>{c.usuario_nombre} <small>({TEXTO_ROL[c.rol] ?? c.rol})</small></span>
+            <small>desde {new Date(c.inicio).toLocaleTimeString("es", { hour: "2-digit", minute: "2-digit" })}</small>
+          </div>
+        ))}
+        <button
+          type="button"
+          className="boton-secundario"
+          aria-expanded={verHistorial}
+          onClick={() => setVerHistorial(!verHistorial)}
+        >
+          {verHistorial ? "Ocultar historial" : "Historial de conexiones"}
+        </button>
+        {verHistorial && (
+          <div className="historial-conexiones">
+            {historial.map((c) => (
+              <div key={c.id} className="fila-conexion">
+                <span className={c.en_linea ? "punto-linea" : "punto-linea apagado"} aria-hidden="true" />
+                <span>{c.usuario_nombre}</span>
+                <small>
+                  {new Date(c.inicio).toLocaleString("es")}
+                  <br />
+                  {c.en_linea ? "en línea" : c.cerrada_en ? `salió ${new Date(c.cerrada_en).toLocaleString("es")}` : `último acceso ${new Date(c.ultimo_acceso).toLocaleString("es")}`}
+                </small>
+              </div>
+            ))}
+            {historial.length === 0 && <p className="vacio">Sin conexiones registradas.</p>}
+          </div>
+        )}
+      </section>
 
       {creado && (
         <article className="tarjeta-admin aviso-creado" role="status">

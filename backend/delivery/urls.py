@@ -11,6 +11,8 @@ from .views import (
     GastoViajeViewSet,
     ProductoViewSet,
     EnvioViewSet,
+    ConexionViewSet,
+    RegistroCambioViewSet,
     MensajeViewSet,
     MeView,
     UsuarioActualView,
@@ -29,6 +31,10 @@ router.register("tarifas", TarifaViewSet, basename="tarifas")
 router.register("viajes", ViajeViewSet, basename="viajes")
 
 router.register("gastos", GastoViajeViewSet, basename="gastos")
+
+router.register("conexiones", ConexionViewSet, basename="conexiones")
+
+router.register("cambios", RegistroCambioViewSet, basename="cambios")
 
 router.register("staff", StaffViewSet, basename="staff")
 

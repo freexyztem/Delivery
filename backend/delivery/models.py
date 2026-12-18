@@ -1,3 +1,4 @@
+import datetime
 import uuid
 from decimal import Decimal
 
@@ -372,6 +373,38 @@ class Producto(models.Model):
 # ============================================================
 
 
+def codigo_cliente(cliente_id):
+    """Código corto y estable del cliente (por su número de cuenta)."""
+
+    return f"C{cliente_id:04d}"
+
+
+def generar_sku(envio):
+    """
+    SKU = fecha del viaje + código del cliente + número del producto.
+
+    Ejemplo: 20261228-C0002-003 (tercer producto del cliente 2 en el
+    viaje del 28/12/2026). El número no se reutiliza si se borra uno.
+    """
+
+    fecha = envio.viaje.fecha
+
+    if isinstance(fecha, str):
+        fecha = datetime.date.fromisoformat(fecha)
+
+    prefijo = f"{fecha:%Y%m%d}-{codigo_cliente(envio.producto.cliente_id)}"
+
+    numeros = [
+        int(sku.rsplit("-", 1)[1])
+        for sku in Envio.objects.filter(sku__startswith=f"{prefijo}-").values_list(
+            "sku", flat=True
+        )
+        if sku.rsplit("-", 1)[1].isdigit()
+    ]
+
+    return f"{prefijo}-{max(numeros, default=0) + 1:03d}"
+
+
 class Envio(models.Model):
 
     # --------------------------------------------------------
@@ -652,20 +685,7 @@ class Envio(models.Model):
     def save(self, *args, **kwargs):
 
         if not self.sku:
-
-            # Primero necesitamos el ID del envío.
-            # Usamos temporalmente un SKU único.
-            self.sku = f"TEMP-{uuid.uuid4()}"
-
-            super().save(*args, **kwargs)
-
-            # Ahora que tenemos el ID podemos generar
-            # el SKU definitivo.
-            self.sku = f"GLZ-{self.viaje_id}-{self.id:06d}"
-
-            super().save(update_fields=["sku"])
-
-            return
+            self.sku = generar_sku(self)
 
         super().save(*args, **kwargs)
 
@@ -778,6 +798,21 @@ class PasoFueraDeOrden(Exception):
     """Se intentó marcar o desmarcar saltándose un paso."""
 
 
+class PesoRequerido(PasoFueraDeOrden):
+    """El producto no se puede enviar a Honduras sin peso."""
+
+
+MENSAJE_PESO = "Pon el peso del producto antes de enviarlo a Honduras (no puede ser 0)."
+
+
+def exige_peso(estado):
+    """Desde 'Enviando a Honduras' en adelante el peso es obligatorio."""
+
+    return _ORDEN_ESTADOS.index(estado) >= _ORDEN_ESTADOS.index(
+        Envio.EstadoEntrega.ENVIADO
+    )
+
+
 def _texto_roles(roles):
     return ", ".join(StaffViaje.Rol(r).label for r in roles)
 
@@ -792,6 +827,9 @@ def marcar_envio(envio, rol, usuario, escaneado=False, cascada=False):
 
     El estado avanza al del rol, pero nunca retrocede.
     """
+
+    if exige_peso(ESTADO_POR_ROL[rol]) and not envio.peso > 0:
+        raise PesoRequerido(MENSAJE_PESO)
 
     marcados = set(envio.marcas.values_list("rol", flat=True))
     previos = ORDEN_ROLES[: ORDEN_ROLES.index(rol)]
@@ -819,6 +857,27 @@ def marcar_envio(envio, rol, usuario, escaneado=False, cascada=False):
         envio.save(update_fields=["estado_entrega", "actualizado_en"])
 
     return creada or bool(faltan)
+
+
+def sincronizar_marcas(envio, usuario):
+    """
+    Deja los checks de roles acordes al estado elegido a mano por el
+    administrador: están marcados los roles cuyo paso ya se alcanzó.
+    """
+
+    indice = _ORDEN_ESTADOS.index(envio.estado_entrega)
+
+    deseados = [
+        r for r in ORDEN_ROLES if _ORDEN_ESTADOS.index(ESTADO_POR_ROL[r]) <= indice
+    ]
+
+    MarcaEnvio.objects.filter(envio=envio).exclude(rol__in=deseados).delete()
+
+    existentes = set(envio.marcas.values_list("rol", flat=True))
+
+    for r in deseados:
+        if r not in existentes:
+            MarcaEnvio.objects.create(envio=envio, rol=r, usuario=usuario)
 
 
 def desmarcar_envio(envio, rol, cascada=False):
@@ -861,3 +920,78 @@ def desmarcar_envio(envio, rol, cascada=False):
         else Envio.EstadoEntrega.PENDIENTE
     )
     envio.save(update_fields=["estado_entrega", "actualizado_en"])
+
+
+
+# ============================================================
+# CONEXIONES (quién entra y cuándo)
+# ============================================================
+
+
+class Conexion(models.Model):
+
+    usuario = models.ForeignKey(
+        User,
+        on_delete=models.CASCADE,
+        related_name="conexiones",
+    )
+
+    inicio = models.DateTimeField()
+
+    # Última petición vista (se actualiza como mucho cada minuto).
+    ultimo_acceso = models.DateTimeField()
+
+    # Cuando el usuario cerró la sesión (o entró de nuevo).
+    cerrada_en = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-inicio", "-id"]
+        verbose_name = "Conexión"
+        verbose_name_plural = "Conexiones"
+
+    def __str__(self):
+        return f"{self.usuario} · {self.inicio:%Y-%m-%d %H:%M}"
+
+
+# ============================================================
+# REGISTRO DE CAMBIOS (quién cambió qué y cuándo)
+# ============================================================
+
+
+class RegistroCambio(models.Model):
+
+    class Accion(models.TextChoices):
+        CREAR = "CREAR", "Creó"
+        EDITAR = "EDITAR", "Modificó"
+        ELIMINAR = "ELIMINAR", "Eliminó"
+        MARCAR = "MARCAR", "Marcó"
+        DESMARCAR = "DESMARCAR", "Quitó la marca"
+
+    usuario = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="cambios_hechos",
+    )
+
+    # Nombre en el momento del cambio (se conserva si se borra la cuenta).
+    usuario_nombre = models.CharField(max_length=150)
+
+    momento = models.DateTimeField(auto_now_add=True, db_index=True)
+
+    accion = models.CharField(max_length=10, choices=Accion.choices)
+
+    entidad = models.CharField(max_length=60)
+
+    objeto = models.CharField(max_length=200)
+
+    detalle = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ["-momento", "-id"]
+        verbose_name = "Registro de cambio"
+        verbose_name_plural = "Registro de cambios"
+
+    def __str__(self):
+        return f"{self.usuario_nombre} {self.accion} {self.entidad} {self.objeto}"

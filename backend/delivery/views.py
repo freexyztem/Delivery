@@ -6,10 +6,12 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework_simplejwt.views import TokenObtainPairView
 
 from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Q, ProtectedError
+from django.utils import timezone
 
 from .models import (
     GastoViaje,
@@ -21,7 +23,10 @@ from .models import (
     Mensaje,
     marcar_envio,
     desmarcar_envio,
+    sincronizar_marcas,
     PasoFueraDeOrden,
+    Conexion,
+    RegistroCambio,
 )
 
 from .permissions import (
@@ -43,6 +48,8 @@ from .serializers import (
     NuevoMensajeSerializer,
     CrearUsuarioSerializer,
     SolicitudProductoSerializer,
+    ConexionSerializer,
+    RegistroCambioSerializer,
 )
 
 User = get_user_model()
@@ -409,6 +416,14 @@ class EnvioViewSet(VistaPorRol):
         # Los desactivados dejan de salir; los rechazados sí, con su motivo.
         return queryset.filter(producto__cliente=user, activo=True)
 
+    def perform_update(self, serializer):
+
+        envio = serializer.save()
+
+        # El estado elegido a mano deja marcados los roles que correspondan.
+        if "estado_entrega" in serializer.validated_data:
+            sincronizar_marcas(envio, self.request.user)
+
     def destroy(self, request, *args, **kwargs):
 
         envio = self.get_object()
@@ -524,6 +539,106 @@ class UsuarioActualView(APIView):
 
 
 # ============================================================
+# INICIAR SESIÓN (con registro de la conexión)
+# ============================================================
+
+
+class InicioSesionView(TokenObtainPairView):
+
+    def post(self, request, *args, **kwargs):
+
+        respuesta = super().post(request, *args, **kwargs)
+
+        if respuesta.status_code == 200:
+
+            usuario = User.objects.filter(
+                username=request.data.get("username")
+            ).first()
+
+            if usuario is not None:
+
+                ahora = timezone.now()
+
+                # Una sesión anterior sin cerrar queda cerrada.
+                Conexion.objects.filter(
+                    usuario=usuario, cerrada_en__isnull=True
+                ).update(cerrada_en=ahora)
+
+                Conexion.objects.create(
+                    usuario=usuario, inicio=ahora, ultimo_acceso=ahora
+                )
+
+        return respuesta
+
+
+# ============================================================
+# CONEXIONES Y REGISTRO DE CAMBIOS (solo administrador)
+# ============================================================
+
+
+def _limite(request, defecto=100, maximo=500):
+    try:
+        return max(1, min(int(request.query_params.get("limit", defecto)), maximo))
+    except ValueError:
+        return defecto
+
+
+class ConexionViewSet(viewsets.ReadOnlyModelViewSet):
+
+    queryset = Conexion.objects.select_related("usuario")
+
+    serializer_class = ConexionSerializer
+
+    permission_classes = [EsAdministrador]
+
+    pagination_class = None
+
+    def get_queryset(self):
+
+        queryset = super().get_queryset()
+        params = self.request.query_params
+
+        if params.get("usuario"):
+            queryset = queryset.filter(usuario_id=params["usuario"])
+
+        if params.get("en_linea") in ("1", "true"):
+            from datetime import timedelta
+            from .actividad import TIEMPO_EN_LINEA
+
+            queryset = queryset.filter(
+                cerrada_en__isnull=True,
+                ultimo_acceso__gte=timezone.now() - timedelta(seconds=TIEMPO_EN_LINEA),
+            )
+            return queryset
+
+        return queryset[: _limite(self.request)]
+
+
+class RegistroCambioViewSet(viewsets.ReadOnlyModelViewSet):
+
+    queryset = RegistroCambio.objects.all()
+
+    serializer_class = RegistroCambioSerializer
+
+    permission_classes = [EsAdministrador]
+
+    pagination_class = None
+
+    def get_queryset(self):
+
+        queryset = super().get_queryset()
+        params = self.request.query_params
+
+        if params.get("usuario"):
+            queryset = queryset.filter(usuario_id=params["usuario"])
+
+        if params.get("entidad"):
+            queryset = queryset.filter(entidad=params["entidad"])
+
+        return queryset[: _limite(self.request)]
+
+
+# ============================================================
 # CERRAR SESIÓN
 # ============================================================
 
@@ -542,7 +657,11 @@ class LogoutView(APIView):
     def post(self, request):
 
         try:
-            RefreshToken(request.data.get("refresh")).blacklist()
+            token = RefreshToken(request.data.get("refresh"))
+            Conexion.objects.filter(
+                usuario_id=token.get("user_id"), cerrada_en__isnull=True
+            ).update(cerrada_en=timezone.now())
+            token.blacklist()
         except TokenError:
             # Ya estaba revocado o caducado: la sesión está cerrada.
             pass

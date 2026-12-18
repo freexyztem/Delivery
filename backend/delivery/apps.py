@@ -12,3 +12,7 @@ class DeliveryConfig(AppConfig):
         from .bootstrap import crear_administrador_inicial
 
         post_migrate.connect(crear_administrador_inicial, sender=self)
+
+        from .auditoria import conectar_auditoria
+
+        conectar_auditoria()

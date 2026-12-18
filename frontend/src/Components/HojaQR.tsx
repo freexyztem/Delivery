@@ -55,7 +55,10 @@ export default function HojaQR({ etiquetas, onTerminar }: HojaQRProps) {
           {hoja.map((etiqueta) => (
             <div key={etiqueta.sku} className="etiqueta-qr">
               <CodigoQR texto={etiqueta.sku} />
-              <span>{etiqueta.sku}</span>
+              <span>
+                <b>{etiqueta.sku.split("-")[0]}</b>
+                <b>{etiqueta.sku.split("-").slice(1).join("-")}</b>
+              </span>
             </div>
           ))}
         </div>

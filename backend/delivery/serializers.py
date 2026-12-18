@@ -7,6 +7,10 @@ from django.core.exceptions import ValidationError as ErrorDjango
 from rest_framework import serializers
 
 from .models import (
+    Conexion,
+    RegistroCambio,
+    MENSAJE_PESO,
+    exige_peso,
     GastoViaje,
     Tarifa,
     Viaje,
@@ -503,6 +507,17 @@ class EnvioSerializer(CamposSoloAdminMixin, serializers.ModelSerializer):
         if attrs.get("rechazado") is False:
             attrs.setdefault("motivo_rechazo", "")
 
+        # No se envía a Honduras sin peso, aunque el precio sea fijo.
+        estado_final = attrs.get(
+            "estado_entrega",
+            self.instance.estado_entrega if self.instance else Envio.EstadoEntrega.PENDIENTE,
+        )
+        peso_final = attrs.get("peso", self.instance.peso if self.instance else 0)
+
+        if exige_peso(estado_final) and not peso_final > 0:
+            campo = "peso" if "peso" in attrs else "estado_entrega"
+            raise serializers.ValidationError({campo: MENSAJE_PESO})
+
         # Un producto sin aprobar no avanza de su primera etapa.
         aprobado = attrs.get(
             "aprobado", self.instance.aprobado if self.instance else False
@@ -889,3 +904,68 @@ class EditarUsuarioSerializer(serializers.Serializer):
 
         usuario.save()
         return usuario
+
+
+
+# ============================================================
+# CONEXIONES Y REGISTRO DE CAMBIOS
+# ============================================================
+
+
+def es_en_linea(conexion):
+    from datetime import timedelta
+    from django.utils import timezone
+    from .actividad import TIEMPO_EN_LINEA
+
+    return conexion.cerrada_en is None and conexion.ultimo_acceso >= timezone.now() - timedelta(seconds=TIEMPO_EN_LINEA)
+
+
+class ConexionSerializer(serializers.ModelSerializer):
+
+    usuario_nombre = serializers.SerializerMethodField()
+    username = serializers.CharField(source="usuario.username", read_only=True)
+    rol = serializers.SerializerMethodField()
+    en_linea = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Conexion
+        fields = [
+            "id",
+            "usuario",
+            "usuario_nombre",
+            "username",
+            "rol",
+            "inicio",
+            "ultimo_acceso",
+            "cerrada_en",
+            "en_linea",
+        ]
+
+    def get_usuario_nombre(self, conexion):
+        return conexion.usuario.get_full_name().strip() or conexion.usuario.username
+
+    def get_rol(self, conexion):
+        usuario = conexion.usuario
+        return "admin" if usuario.is_superuser else "staff" if usuario.is_staff else "cliente"
+
+    def get_en_linea(self, conexion):
+        return es_en_linea(conexion)
+
+
+class RegistroCambioSerializer(serializers.ModelSerializer):
+
+    accion_texto = serializers.CharField(source="get_accion_display", read_only=True)
+
+    class Meta:
+        model = RegistroCambio
+        fields = [
+            "id",
+            "usuario",
+            "usuario_nombre",
+            "momento",
+            "accion",
+            "accion_texto",
+            "entidad",
+            "objeto",
+            "detalle",
+        ]

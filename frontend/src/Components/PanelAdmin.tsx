@@ -19,6 +19,7 @@ import {
   type Usuario,
   type Viaje,
 } from "../Services/api";
+import AdminCambios from "./AdminCambios";
 import AdminMensajes from "./AdminMensajes";
 import AdminProductos from "./AdminProductos";
 import AdminUsuarios from "./AdminUsuarios";
@@ -27,7 +28,7 @@ import IconoPestana from "./IconoPestana";
 import Cargando from "./Cargando";
 
 
-type Pestana = "productos" | "viajes" | "mensajes" | "usuarios";
+type Pestana = "productos" | "viajes" | "mensajes" | "usuarios" | "cambios";
 
 
 interface PanelAdminProps {
@@ -198,6 +199,7 @@ export default function PanelAdmin({
     { id: "viajes", texto: "Viajes" },
     { id: "mensajes", texto: "Mensajes" },
     { id: "usuarios", texto: "Usuarios" },
+    { id: "cambios", texto: "Cambios" },
   ];
 
 
@@ -283,6 +285,14 @@ export default function PanelAdmin({
             setUsuarios(usuarios.filter((x) => x.id !== id));
             setAsignaciones(asignaciones.filter((a) => a.usuario !== id));
           }}
+        />
+      )}
+
+      {pestana === "cambios" && (
+        <AdminCambios
+          accessToken={accessToken}
+          onRefreshToken={onRefreshToken}
+          usuarios={usuarios}
         />
       )}
 

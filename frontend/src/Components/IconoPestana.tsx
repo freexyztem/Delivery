@@ -1,7 +1,7 @@
 // Iconos de línea de las pestañas del panel del administrador.
 // Se dibujan con el color del texto (currentColor).
 
-export type TipoIconoPestana = "productos" | "viajes" | "mensajes" | "usuarios";
+export type TipoIconoPestana = "productos" | "viajes" | "mensajes" | "usuarios" | "cambios";
 
 const TRAZOS: Record<TipoIconoPestana, string[]> = {
   // Caja
@@ -20,6 +20,14 @@ const TRAZOS: Record<TipoIconoPestana, string[]> = {
   mensajes: [
     "M3 5.500h18v13H3z",
     "M3 6.500l9 7 9-7",
+  ],
+  // Hoja con líneas
+  cambios: [
+    "M6 3h9l4 4v14H6z",
+    "M15 3v4h4",
+    "M9 12h7",
+    "M9 15.500h7",
+    "M9 19h4",
   ],
   // Persona: cabeza y hombros
   usuarios: [
