@@ -1458,3 +1458,113 @@ form.editar-usuario div,
 .zona-peligro {
   margin-top: 24px;
 }
+
+/* ---- Mensajes: imagen, ventana emergente y casilla ---- */
+.casilla {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-size: 14px;
+  cursor: pointer;
+}
+.casilla input {
+  margin-top: 3px;
+}
+.mensaje-imagen {
+  display: block;
+  max-width: 100%;
+  max-height: 55vh;
+  border-radius: 12px;
+  margin: 8px 0;
+  object-fit: contain;
+}
+.vista-imagen {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+  margin-top: 8px;
+}
+.vista-imagen img {
+  max-width: 100%;
+  max-height: 200px;
+  border-radius: 10px;
+}
+.boton-peligro.pequeno {
+  padding: 4px 10px;
+  font-size: 12px;
+  margin-top: 6px;
+}
+.ventana-fondo {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.ventana-mensajes {
+  width: 100%;
+  max-width: 420px;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  border-radius: 28px;
+  padding: 16px 18px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+}
+.ventana-mensajes header,
+.ventana-mensajes footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ventana-cuerpo {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-y: auto;
+  padding: 10px 0;
+}
+.ventana-cuerpo p {
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+}
+.ventana-cerrar,
+.ventana-siguiente {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 0;
+  background: var(--color-principal);
+  color: #fff;
+  font-size: 20px;
+  cursor: pointer;
+}
+.ventana-cerrar {
+  background: var(--tarjeta-clara);
+  color: var(--color-principal);
+  width: 36px;
+  height: 36px;
+  font-size: 16px;
+}
+.ventana-puntos {
+  display: flex;
+  gap: 6px;
+}
+.ventana-puntos .punto {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #d1d5db;
+}
+.ventana-puntos .punto.activo {
+  background: var(--color-principal);
+}
+.ventana-mensajes footer {
+  min-height: 44px;
+}

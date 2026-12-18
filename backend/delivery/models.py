@@ -58,6 +58,9 @@ class User(AbstractUser):
         default=Moneda.USD,
     )
 
+    # Si quiere ver los mensajes nuevos en una ventana emergente al entrar.
+    avisos_emergentes = models.BooleanField(default=True)
+
     # Última tarifa utilizada por el usuario.
     #
     # NO representa historial.
@@ -713,7 +716,10 @@ class Mensaje(models.Model):
         related_name="mensajes_recibidos",
     )
 
-    texto = models.TextField(max_length=1000)
+    texto = models.TextField(max_length=1000, blank=True)
+
+    # Imagen opcional (promociones), guardada como data URL igual que la foto.
+    imagen = models.TextField(blank=True)
 
     leido = models.BooleanField(default=False)
 

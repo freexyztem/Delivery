@@ -57,6 +57,7 @@ class PerfilSerializer(serializers.ModelSerializer):
             "telefono",
             "foto",
             "moneda",
+            "avisos_emergentes",
             "iniciales",
             "rol",
         )
@@ -579,7 +580,27 @@ class EnvioSerializer(CamposSoloAdminMixin, serializers.ModelSerializer):
 # ============================================================
 
 
+IMAGEN_MAX_CARACTERES = 1_500_000
+IMAGEN_PREFIJOS = (
+    "data:image/jpeg;base64,",
+    "data:image/png;base64,",
+    "data:image/webp;base64,",
+    "data:image/gif;base64,",
+)
+
+
 class MensajeSerializer(serializers.ModelSerializer):
+
+    tiene_imagen = serializers.SerializerMethodField()
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # En los listados ligeros (conteo, panel) no se envía la imagen.
+        if self.context.get("sin_imagen"):
+            self.fields.pop("imagen", None)
+
+    def get_tiene_imagen(self, mensaje):
+        return bool(mensaje.imagen)
 
     remitente_nombre = serializers.SerializerMethodField()
     destinatario_nombre = serializers.SerializerMethodField()
@@ -604,6 +625,8 @@ class MensajeSerializer(serializers.ModelSerializer):
             "destinatario",
             "destinatario_nombre",
             "texto",
+            "imagen",
+            "tiene_imagen",
             "leido",
             "creado_en",
         ]
@@ -615,6 +638,7 @@ class MensajeSerializer(serializers.ModelSerializer):
             "remitente",
             "destinatario",
             "texto",
+            "imagen",
             "creado_en",
         ]
 
@@ -628,13 +652,26 @@ class NuevoMensajeSerializer(serializers.Serializer):
         max_length=200,
     )
 
-    texto = serializers.CharField(max_length=1000)
+    texto = serializers.CharField(max_length=1000, required=False, allow_blank=True, default="")
+
+    imagen = serializers.CharField(required=False, allow_blank=True, default="")
 
     def validate_texto(self, valor):
-        valor = valor.strip()
-        if not valor:
-            raise serializers.ValidationError("Escribe un mensaje.")
+        return valor.strip()
+
+    def validate_imagen(self, valor):
+        if valor == "":
+            return valor
+        if not valor.startswith(IMAGEN_PREFIJOS):
+            raise serializers.ValidationError("La imagen debe ser JPG, PNG, WebP o GIF.")
+        if len(valor) > IMAGEN_MAX_CARACTERES:
+            raise serializers.ValidationError("La imagen es demasiado grande.")
         return valor
+
+    def validate(self, datos):
+        if not datos["texto"] and not datos["imagen"]:
+            raise serializers.ValidationError({"texto": "Escribe un mensaje o añade una imagen."})
+        return datos
 
     def validate_destinatarios(self, ids):
         ids = set(ids)

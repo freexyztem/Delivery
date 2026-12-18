@@ -2,10 +2,12 @@ import { useState } from "react";
 
 import {
   ErrorDeValidacion,
+  borrarMensaje,
   enviarMensaje,
   type Mensaje,
   type Usuario,
 } from "../Services/api";
+import { reducirImagen } from "../Services/imagen";
 import { fechaCorta, nombreDe } from "../Services/usuarios";
 
 
@@ -35,6 +37,8 @@ export default function AdminMensajes({
 
   const [seleccion, setSeleccion] = useState<number[]>([]);
   const [texto, setTexto] = useState("");
+  const [imagen, setImagen] = useState("");
+  const [borrando, setBorrando] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [aviso, setAviso] = useState("");
   const [enviando, setEnviando] = useState(false);
@@ -53,6 +57,45 @@ export default function AdminMensajes({
   }
 
 
+  async function elegirImagen(archivo: File | undefined) {
+
+    if (!archivo) {
+      return;
+    }
+
+    setError("");
+
+    if (!archivo.type.startsWith("image/")) {
+      setError("Elige un archivo de imagen.");
+      return;
+    }
+
+    try {
+      setImagen(await reducirImagen(archivo));
+    } catch {
+      setError("No se pudo leer la imagen.");
+    }
+  }
+
+
+  async function borrar(id: number) {
+
+    setError("");
+
+    try {
+
+      await borrarMensaje(accessToken, onRefreshToken, id);
+      setBorrando(null);
+      onEnviado();
+
+    } catch {
+
+      setError("No se pudo borrar el mensaje.");
+
+    }
+  }
+
+
   async function enviar() {
 
     setError("");
@@ -63,8 +106,8 @@ export default function AdminMensajes({
       return;
     }
 
-    if (!texto.trim()) {
-      setError("Escribe un mensaje.");
+    if (!texto.trim() && !imagen) {
+      setError("Escribe un mensaje o añade una imagen.");
       return;
     }
 
@@ -75,7 +118,7 @@ export default function AdminMensajes({
       const { enviados: cantidad } = await enviarMensaje(
         accessToken,
         onRefreshToken,
-        { destinatarios: seleccion, texto }
+        { destinatarios: seleccion, texto, imagen }
       );
 
       setAviso(
@@ -84,6 +127,7 @@ export default function AdminMensajes({
           : `Mensaje enviado a ${cantidad} usuarios.`
       );
       setTexto("");
+      setImagen("");
       setSeleccion([]);
       onEnviado();
 
@@ -151,6 +195,27 @@ export default function AdminMensajes({
         />
         <p className="ayuda">{texto.length}/{MAXIMO}</p>
 
+        <div className="campo">
+          <label htmlFor="imagen-mensaje" className="etiqueta">Imagen (opcional)</label>
+          <input
+            id="imagen-mensaje"
+            type="file"
+            accept="image/*"
+            onChange={(e) => {
+              elegirImagen(e.target.files?.[0]);
+              e.target.value = "";
+            }}
+          />
+          {imagen && (
+            <div className="vista-imagen">
+              <img src={imagen} alt="Vista previa" />
+              <button type="button" className="boton-secundario" onClick={() => setImagen("")}>
+                Quitar imagen
+              </button>
+            </div>
+          )}
+        </div>
+
         {error && <p className="error" role="alert">{error}</p>}
         {aviso && <p className="aviso-guardado" role="status">{aviso}</p>}
 
@@ -176,11 +241,25 @@ export default function AdminMensajes({
             <li key={m.id} className="fila-admin">
               <div className="fila-datos">
                 <strong>{m.destinatario_nombre}</strong>
-                <span>{m.texto}</span>
+                <span>{m.tiene_imagen ? "🖼 " : ""}{m.texto}</span>
                 <span className="suave">
                   {fechaCorta(m.creado_en)} · {m.leido ? "leído" : "sin leer"}
                 </span>
               </div>
+              {borrando === m.id ? (
+                <div className="acciones-form">
+                  <button type="button" className="boton-peligro pequeno" onClick={() => borrar(m.id)}>
+                    Sí, borrar
+                  </button>
+                  <button type="button" className="boton-secundario" onClick={() => setBorrando(null)}>
+                    No
+                  </button>
+                </div>
+              ) : (
+                <button type="button" className="boton-peligro pequeno" onClick={() => setBorrando(m.id)}>
+                  Borrar
+                </button>
+              )}
             </li>
           ))}
         </ul>

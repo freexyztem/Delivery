@@ -1537,3 +1537,59 @@ class QrImpresoTest(DatosBase, APITestCase):
                 "/api/envios/marcar-impresos/", {"ids": [self.envio_ana.id]}, format="json"
             )
             self.assertEqual(r.status_code, 403)
+
+
+class MensajesImagenYBorradoTest(DatosBase, APITestCase):
+
+    PIXEL = "data:image/png;base64,iVBORw0KGgo="
+
+    def enviar(self, **extra):
+        self.client.force_authenticate(self.admin)
+        datos = {"destinatarios": [self.ana.id], **extra}
+        return self.client.post("/api/mensajes/", datos, format="json")
+
+    def test_mensaje_con_imagen_sin_texto(self):
+        r = self.enviar(imagen=self.PIXEL)
+        self.assertEqual(r.status_code, 201)
+        self.client.force_authenticate(self.ana)
+        lista = self.client.get("/api/mensajes/").data
+        lista = lista["results"] if isinstance(lista, dict) else lista
+        self.assertEqual(lista[0]["imagen"], self.PIXEL)
+        self.assertTrue(lista[0]["tiene_imagen"])
+
+    def test_resumen_no_trae_la_imagen(self):
+        self.enviar(texto="Promo", imagen=self.PIXEL)
+        self.client.force_authenticate(self.ana)
+        lista = self.client.get("/api/mensajes/?resumen=1").data
+        lista = lista["results"] if isinstance(lista, dict) else lista
+        self.assertNotIn("imagen", lista[0])
+        self.assertTrue(lista[0]["tiene_imagen"])
+
+    def test_validaciones(self):
+        self.assertEqual(self.enviar().status_code, 400)  # vacío
+        self.assertEqual(self.enviar(imagen="http://x/y.png").status_code, 400)
+        self.assertEqual(
+            self.enviar(imagen="data:image/png;base64," + "A" * 1_600_000).status_code, 400
+        )
+
+    def test_borrar(self):
+        self.enviar(texto="Hola")
+        m = Mensaje.objects.get()
+        # Otro cliente no puede borrarlo.
+        self.client.force_authenticate(self.luis)
+        self.assertEqual(self.client.delete(f"/api/mensajes/{m.id}/").status_code, 404)
+        # El destinatario sí.
+        self.client.force_authenticate(self.ana)
+        self.assertEqual(self.client.delete(f"/api/mensajes/{m.id}/").status_code, 204)
+        # El admin borra lo que envió.
+        self.enviar(texto="Otro")
+        m2 = Mensaje.objects.get()
+        self.client.force_authenticate(self.admin)
+        self.assertEqual(self.client.delete(f"/api/mensajes/{m2.id}/").status_code, 204)
+        self.assertEqual(Mensaje.objects.count(), 0)
+
+    def test_preferencia_de_ventana_emergente(self):
+        self.client.force_authenticate(self.ana)
+        self.assertTrue(self.client.get("/api/usuario/").data["avisos_emergentes"])
+        r = self.client.patch("/api/usuario/", {"avisos_emergentes": False}, format="json")
+        self.assertFalse(r.data["avisos_emergentes"])

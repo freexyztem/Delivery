@@ -155,9 +155,10 @@ function ViajesClientes({
     .sort((a, b) => b.viaje.fecha.localeCompare(a.viaje.fecha));
 
 
-  function estaAbierto(viajeId: number) {
+  // El viaje actual (el primero) empieza abierto; el resto recogido.
+  function estaAbierto(viajeId: number, esActual: boolean) {
 
-    return abiertos[viajeId] ?? false;
+    return abiertos[viajeId] ?? esActual;
   }
 
 
@@ -204,7 +205,7 @@ function ViajesClientes({
 
         const sinProductos = enviosDelViaje.length === 0;
 
-        const abierto = estaAbierto(viaje.id);
+        const abierto = estaAbierto(viaje.id, activo);
 
         const total = enviosDelViaje.reduce(
           (suma, envio) => suma + Number(envio.monto_total),

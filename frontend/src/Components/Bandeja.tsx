@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import {
+  borrarMensaje,
   marcarMensajeLeido,
   obtenerMensajes,
   type Mensaje,
@@ -68,6 +69,29 @@ export default function Bandeja({
   }
 
 
+  async function borrar(mensaje: Mensaje) {
+
+    if (!mensajes) {
+      return;
+    }
+
+    try {
+
+      await borrarMensaje(accessToken, onRefreshToken, mensaje.id);
+
+      const restantes = mensajes.filter((m) => m.id !== mensaje.id);
+
+      setMensajes(restantes);
+      onNoLeidos(restantes.filter((m) => !m.leido).length);
+
+    } catch {
+
+      setError("No se pudo borrar el mensaje.");
+
+    }
+  }
+
+
   return (
     <section className="perfil bandeja">
 
@@ -100,8 +124,18 @@ export default function Bandeja({
                 <strong>{m.remitente_nombre}</strong>
                 <span className="suave">{fechaCorta(m.creado_en)}</span>
               </span>
-              <span className="mensaje-texto">{m.texto}</span>
+              {m.imagen && (
+                <img className="mensaje-imagen" src={m.imagen} alt="Imagen del mensaje" />
+              )}
+              {m.texto && <span className="mensaje-texto">{m.texto}</span>}
               {!m.leido && <span className="mensaje-aviso">Toca para marcar como leído</span>}
+            </button>
+            <button
+              type="button"
+              className="boton-peligro pequeno"
+              onClick={() => borrar(m)}
+            >
+              Borrar
             </button>
           </li>
         ))}

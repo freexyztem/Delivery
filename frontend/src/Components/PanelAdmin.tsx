@@ -75,7 +75,7 @@ export default function PanelAdmin({
 
   const recargarMensajes = useCallback(async () => {
 
-    setMensajes(await obtenerMensajes(accessToken, onRefreshToken));
+    setMensajes(await obtenerMensajes(accessToken, onRefreshToken, true));
 
   }, [accessToken, onRefreshToken]);
 
@@ -140,7 +140,7 @@ export default function PanelAdmin({
           obtenerProductos(accessToken, onRefreshToken),
           obtenerUsuarios(accessToken, onRefreshToken),
           obtenerStaff(accessToken, onRefreshToken),
-          obtenerMensajes(accessToken, onRefreshToken),
+          obtenerMensajes(accessToken, onRefreshToken, true),
           obtenerTarifas(accessToken, onRefreshToken),
           obtenerGastos(accessToken, onRefreshToken),
         ]);

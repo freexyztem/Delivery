@@ -86,6 +86,7 @@ export interface UsuarioActual {
   telefono: string;
   foto: string;
   moneda: Moneda;
+  avisos_emergentes: boolean;
   iniciales: string;
   rol: string;
 }
@@ -94,7 +95,7 @@ export interface UsuarioActual {
 export type DatosPerfil = Partial<
   Pick<
     UsuarioActual,
-    "first_name" | "last_name" | "email" | "telefono" | "foto" | "moneda"
+    "first_name" | "last_name" | "email" | "telefono" | "foto" | "moneda" | "avisos_emergentes"
   >
 >;
 
@@ -478,6 +479,9 @@ export interface Mensaje {
   destinatario: number;
   destinatario_nombre: string;
   texto: string;
+  // Solo viene en los listados completos.
+  imagen?: string;
+  tiene_imagen: boolean;
   leido: boolean;
   creado_en: string;
 }
@@ -717,13 +721,17 @@ export const escanearCodigo = (
 export const eliminarEnvio = (t: string, r: OnRefresh, id: number) =>
   pedir<null>(`envios/${id}/`, t, r, { method: "DELETE" });
 
-export const obtenerMensajes = (t: string, r: OnRefresh) =>
-  pedir<Mensaje[]>("mensajes/", t, r);
+// resumen: listado ligero, sin las imágenes.
+export const obtenerMensajes = (t: string, r: OnRefresh, resumen = false) =>
+  pedir<Mensaje[]>(resumen ? "mensajes/?resumen=1" : "mensajes/", t, r);
+
+export const borrarMensaje = (t: string, r: OnRefresh, id: number) =>
+  pedir<null>(`mensajes/${id}/`, t, r, { method: "DELETE" });
 
 export const enviarMensaje = (
   t: string,
   r: OnRefresh,
-  datos: { destinatarios: number[]; texto: string }
+  datos: { destinatarios: number[]; texto: string; imagen?: string }
 ) =>
   pedir<{ enviados: number }>("mensajes/", t, r, { method: "POST", datos });
 

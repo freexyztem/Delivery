@@ -94,6 +94,7 @@ export default function Perfil({
   const [telefono, setTelefono] = useState(perfil.telefono);
   const [foto, setFoto] = useState(perfil.foto);
   const [moneda, setMoneda] = useState<Moneda>(perfil.moneda);
+  const [avisos, setAvisos] = useState(perfil.avisos_emergentes);
 
   const [errores, setErrores] = useState<Record<string, string>>({});
   const [mensaje, setMensaje] = useState("");
@@ -147,6 +148,7 @@ export default function Perfil({
           telefono: telefono.trim(),
           foto,
           moneda,
+          avisos_emergentes: avisos,
         }
       );
 
@@ -301,6 +303,17 @@ export default function Perfil({
 
           {errores.moneda && <p className="error">{errores.moneda}</p>}
         </fieldset>
+
+        <div className="campo">
+          <label className="casilla">
+            <input
+              type="checkbox"
+              checked={avisos}
+              onChange={(e) => setAvisos(e.target.checked)}
+            />
+            Mostrar los mensajes nuevos en una ventana emergente al iniciar sesión
+          </label>
+        </div>
 
         {mensaje && (
           <p className="aviso-guardado" role="status">{mensaje}</p>

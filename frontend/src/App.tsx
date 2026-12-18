@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 //import "./App.css";
 
 import Login from "./Components/Login";
@@ -11,6 +11,7 @@ import GeneralFooter from "./Components/GeneralFooter";
 import TipoUsuario from "./Components/TipoUsuario";
 import Cargando from "./Components/Cargando";
 import Perfil from "./Components/Perfil";
+import VentanaMensajes from "./Components/VentanaMensajes";
 
 import {
   EVENTO_SESION_EXPIRADA,
@@ -18,6 +19,7 @@ import {
   obtenerRefreshGuardado,
   refreshAccessToken,
   obtenerMensajes,
+  type Mensaje,
   type UsuarioActual,
 } from "./Services/api";
 import { MonedaContext } from "./Services/moneda";
@@ -78,7 +80,7 @@ function App() {
 
     async function revisar() {
       try {
-        const lista = await obtenerMensajes(accessToken, setAccessToken);
+        const lista = await obtenerMensajes(accessToken, setAccessToken, true);
         if (activo) {
           setNoLeidos(
             lista.filter((m) => m.destinatario === miId && !m.leido).length
@@ -103,6 +105,44 @@ function App() {
 
 
   // ==========================================================
+  // VENTANA EMERGENTE CON LOS MENSAJES NUEVOS (una vez al iniciar sesión)
+  // ==========================================================
+
+  const [nuevos, setNuevos] = useState<Mensaje[]>([]);
+  const popupMostrado = useRef(false);
+  const avisosActivos = perfil?.avisos_emergentes ?? false;
+
+  useEffect(() => {
+
+    if (!hayTokenYSesion) {
+      popupMostrado.current = false;
+      return;
+    }
+
+    if (popupMostrado.current || !avisosActivos) {
+      return;
+    }
+
+    popupMostrado.current = true;
+
+    obtenerMensajes(accessToken, setAccessToken)
+      .then((lista) =>
+        setNuevos(
+          lista
+            .filter((m) => m.destinatario === miId && !m.leido)
+            .sort((a, b) => a.creado_en.localeCompare(b.creado_en))
+        )
+      )
+      .catch(() => {
+        // Sin ventana: los mensajes siguen en la bandeja.
+      });
+
+    // Solo al iniciar sesión.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hayTokenYSesion, avisosActivos]);
+
+
+  // ==========================================================
   // SESIÓN EXPIRADA EN CUALQUIER PARTE DE LA APLICACIÓN
   // ==========================================================
 
@@ -113,6 +153,7 @@ function App() {
       setPerfil(null);
       setPantalla("inicio");
       setNoLeidos(0);
+      setNuevos([]);
       setLogin("");
       setAviso("Tu sesión expiró. Inicia sesión de nuevo.");
     }
@@ -137,6 +178,7 @@ function App() {
     setPerfil(null);
     setPantalla("inicio");
     setNoLeidos(0);
+    setNuevos([]);
     setAviso("");
     setLogin("");
   }
@@ -193,6 +235,16 @@ function App() {
         onMensajes={() => setPantalla("mensajes")}
         onLogout={handleLogout}
       />
+
+      {nuevos.length > 0 && (
+        <VentanaMensajes
+          accessToken={accessToken}
+          onRefreshToken={setAccessToken}
+          mensajes={nuevos}
+          onCerrar={() => setNuevos([])}
+          onLeido={() => setNoLeidos((n) => Math.max(0, n - 1))}
+        />
+      )}
 
       <main>
 

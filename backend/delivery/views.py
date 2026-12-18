@@ -706,7 +706,14 @@ class MensajeViewSet(viewsets.ModelViewSet):
 
     permission_classes = [IsAuthenticated]
 
-    http_method_names = ["get", "post", "patch", "head", "options"]
+    http_method_names = ["get", "post", "patch", "delete", "head", "options"]
+
+    def get_serializer_context(self):
+        contexto = super().get_serializer_context()
+        # ?resumen=1: listado sin imágenes (para conteos y paneles).
+        if self.request.query_params.get("resumen"):
+            contexto["sin_imagen"] = True
+        return contexto
 
     def get_queryset(self):
 
@@ -736,6 +743,7 @@ class MensajeViewSet(viewsets.ModelViewSet):
                     remitente=request.user,
                     destinatario=destinatario,
                     texto=datos.validated_data["texto"],
+                    imagen=datos.validated_data["imagen"],
                 )
                 for destinatario in datos.validated_data["destinatarios"]
             ]
