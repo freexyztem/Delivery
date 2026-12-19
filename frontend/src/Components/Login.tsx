@@ -14,6 +14,7 @@ export default function Login({ onLogin }: LoginProps) {
 
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [verClave, setVerClave] = useState(false);
 
   const [cargando, setCargando] = useState(false);
   const [demora, setDemora] = useState(false);
@@ -142,16 +143,27 @@ export default function Login({ onLogin }: LoginProps) {
 
           <br />
 
-          <input
-            type="password"
-            id="password"
-            required
-            name="password"
-            value={password}
-            onChange={(e) =>
-              setPassword(e.target.value)
-            }
-          />
+          <div className="campo-clave">
+            <input
+              type={verClave ? "text" : "password"}
+              id="password"
+              required
+              name="password"
+              value={password}
+              onChange={(e) =>
+                setPassword(e.target.value)
+              }
+            />
+            <button
+              type="button"
+              className="ver-clave"
+              aria-label={verClave ? "Ocultar contraseña" : "Mostrar contraseña"}
+              aria-pressed={verClave}
+              onClick={() => setVerClave(!verClave)}
+            >
+              {verClave ? "Ocultar" : "Mostrar"}
+            </button>
+          </div>
 
         </div>
 

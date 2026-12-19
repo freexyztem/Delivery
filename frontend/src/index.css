@@ -1568,3 +1568,33 @@ form.editar-usuario div,
 .ventana-mensajes footer {
   min-height: 44px;
 }
+
+/* ---- Mostrar / ocultar contraseña ---- */
+.campo-clave {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+form .campo-clave {
+  margin: 10px 0;
+  padding: 0;
+}
+.campo-clave input {
+  width: 100%;
+  margin: 0;
+  box-sizing: border-box;
+  padding-right: 84px;
+}
+.campo-clave .ver-clave {
+  position: absolute;
+  right: 6px;
+  width: auto;
+  min-height: 0;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: #e5e7eb;
+  color: #111;
+  font-size: 12px;
+  cursor: pointer;
+}

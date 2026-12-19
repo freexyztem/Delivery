@@ -143,6 +143,23 @@ class TarifaViewSet(viewsets.ModelViewSet):
             return Tarifa.objects.none()
         return super().get_queryset()
 
+    def destroy(self, request, *args, **kwargs):
+
+        tarifa = self.get_object()
+
+        try:
+            tarifa.delete()
+        except ProtectedError:
+            return Response(
+                {
+                    "detail": "Esta tarifa ya se usa en productos o clientes "
+                    "y no se puede eliminar. Desactívala en su lugar."
+                },
+                status=status.HTTP_409_CONFLICT,
+            )
+
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
 
 # ============================================================
 # BASE: VISIBILIDAD POR ROL

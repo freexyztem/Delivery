@@ -613,6 +613,16 @@ export const crearTarifa = (
   datos: { nombre: string; precio_por_libra: string }
 ) => pedir<Tarifa>("tarifas/", t, r, { method: "POST", datos });
 
+export const actualizarTarifa = (
+  t: string,
+  r: OnRefresh,
+  id: number,
+  datos: Partial<Pick<Tarifa, "nombre" | "precio_por_libra" | "activa">>
+) => pedir<Tarifa>(`tarifas/${id}/`, t, r, { method: "PATCH", datos });
+
+export const eliminarTarifa = (t: string, r: OnRefresh, id: number) =>
+  pedir<null>(`tarifas/${id}/`, t, r, { method: "DELETE" });
+
 export const obtenerTarifas = (t: string, r: OnRefresh) =>
   pedir<Tarifa[]>("tarifas/", t, r);
 

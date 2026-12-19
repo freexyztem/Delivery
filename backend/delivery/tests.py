@@ -1593,3 +1593,29 @@ class MensajesImagenYBorradoTest(DatosBase, APITestCase):
         self.assertTrue(self.client.get("/api/usuario/").data["avisos_emergentes"])
         r = self.client.patch("/api/usuario/", {"avisos_emergentes": False}, format="json")
         self.assertFalse(r.data["avisos_emergentes"])
+
+
+class TarifasEditarEliminarTest(DatosBase, APITestCase):
+
+    def test_admin_edita_y_el_resto_no(self):
+        self.client.force_authenticate(self.admin)
+        r = self.client.patch(
+            f"/api/tarifas/{self.tarifa.id}/",
+            {"nombre": "Nueva", "precio_por_libra": "6.50"},
+            format="json",
+        )
+        self.assertEqual(r.status_code, 200)
+        self.tarifa.refresh_from_db()
+        self.assertEqual(self.tarifa.nombre, "Nueva")
+        self.client.force_authenticate(self.ana)
+        r = self.client.patch(f"/api/tarifas/{self.tarifa.id}/", {"nombre": "X"}, format="json")
+        self.assertEqual(r.status_code, 403)
+
+    def test_eliminar_libre_y_en_uso(self):
+        libre = Tarifa.objects.create(nombre="Libre", precio_por_libra="3")
+        self.client.force_authenticate(self.admin)
+        self.assertEqual(self.client.delete(f"/api/tarifas/{libre.id}/").status_code, 204)
+        # La de los productos existentes no se puede borrar.
+        r = self.client.delete(f"/api/tarifas/{self.envio_ana.tarifa_id}/")
+        self.assertEqual(r.status_code, 409)
+        self.assertIn("Desactívala", r.data["detail"])

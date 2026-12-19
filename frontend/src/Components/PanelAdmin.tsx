@@ -257,7 +257,14 @@ export default function PanelAdmin({
           productos={productos}
           onEnvio={alCambiarEnvio}
           onEnvioEliminado={alEliminarEnvio}
-          onTarifa={(t) => setTarifas([...tarifas, t])}
+          onTarifa={(t) =>
+            setTarifas(
+              tarifas.some((x) => x.id === t.id)
+                ? tarifas.map((x) => (x.id === t.id ? t : x))
+                : [...tarifas, t]
+            )
+          }
+          onTarifaEliminada={(id) => setTarifas(tarifas.filter((x) => x.id !== id))}
           onViaje={(v) =>
             setViajes(
               viajes.some((x) => x.id === v.id)

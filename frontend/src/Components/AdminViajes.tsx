@@ -5,7 +5,9 @@ import {
   actualizarViaje,
   asignarStaff,
   crearGasto,
+  actualizarTarifa,
   crearTarifa,
+  eliminarTarifa,
   crearViaje,
   eliminarGasto,
   eliminarViaje,
@@ -42,6 +44,7 @@ interface AdminViajesProps {
   onEnvio: (envio: Envio) => void;
   onEnvioEliminado: (envio: Envio) => void;
   onTarifa: (tarifa: Tarifa) => void;
+  onTarifaEliminada: (id: number) => void;
   onViaje: (viaje: Viaje) => void;
   onViajeEliminado: (id: number) => void;
   onAsignaciones: (asignaciones: AsignacionStaff[]) => void;
@@ -203,6 +206,7 @@ export default function AdminViajes(props: AdminViajesProps) {
         onRefreshToken={onRefreshToken}
         tarifas={props.tarifas}
         onTarifa={props.onTarifa}
+        onTarifaEliminada={props.onTarifaEliminada}
       />
 
       {ordenados.length === 0 && !formulario && (
@@ -738,14 +742,89 @@ function GestionTarifas({
   onRefreshToken,
   tarifas,
   onTarifa,
+  onTarifaEliminada,
 }: {
   accessToken: string;
   onRefreshToken: (accessToken: string) => void;
   tarifas: Tarifa[];
   onTarifa: (tarifa: Tarifa) => void;
+  onTarifaEliminada: (id: number) => void;
 }) {
 
   const [abierto, setAbierto] = useState(false);
+  const [editando, setEditando] = useState<number | null>(null);
+  const [nombreEd, setNombreEd] = useState("");
+  const [precioEd, setPrecioEd] = useState("");
+  const [confirmando, setConfirmando] = useState<number | null>(null);
+
+  function editar(t: Tarifa) {
+    setError("");
+    setConfirmando(null);
+    setEditando(t.id);
+    setNombreEd(t.nombre);
+    setPrecioEd(String(Number(t.precio_por_libra)));
+  }
+
+  async function guardar(id: number) {
+
+    setError("");
+
+    if (!nombreEd.trim() || !precioEd) {
+      setError("Escribe el nombre y el precio por libra.");
+      return;
+    }
+
+    try {
+
+      onTarifa(
+        await actualizarTarifa(accessToken, onRefreshToken, id, {
+          nombre: nombreEd.trim(),
+          precio_por_libra: precioEd.replace(",", "."),
+        })
+      );
+      setEditando(null);
+
+    } catch (e) {
+
+      setError(mensajeDe(e, "No se pudo guardar la tarifa."));
+
+    }
+  }
+
+  async function alternarActiva(t: Tarifa) {
+
+    setError("");
+
+    try {
+
+      onTarifa(
+        await actualizarTarifa(accessToken, onRefreshToken, t.id, { activa: !t.activa })
+      );
+
+    } catch (e) {
+
+      setError(mensajeDe(e, "No se pudo cambiar la tarifa."));
+
+    }
+  }
+
+  async function borrar(id: number) {
+
+    setError("");
+
+    try {
+
+      await eliminarTarifa(accessToken, onRefreshToken, id);
+      onTarifaEliminada(id);
+      setConfirmando(null);
+
+    } catch (e) {
+
+      setConfirmando(null);
+      setError(mensajeDe(e, "No se pudo eliminar la tarifa."));
+
+    }
+  }
   const [nombre, setNombre] = useState("");
   const [precio, setPrecio] = useState("");
   const [error, setError] = useState("");
@@ -796,12 +875,58 @@ function GestionTarifas({
           <ul>
             {tarifas.map((t) => (
               <li key={t.id} className="fila-admin">
-                <div className="fila-datos">
-                  <strong>{t.nombre}</strong>
-                  <span className="suave">
-                    ${Number(t.precio_por_libra)}/lb{t.activa ? "" : " · inactiva"}
-                  </span>
-                </div>
+                {editando === t.id ? (
+                  <div className="asignar tarifa-nueva">
+                    <input
+                      aria-label="Nombre de la tarifa"
+                      value={nombreEd}
+                      onChange={(e) => setNombreEd(e.target.value)}
+                    />
+                    <input
+                      aria-label="Precio por libra (USD)"
+                      inputMode="decimal"
+                      value={precioEd}
+                      onChange={(e) => setPrecioEd(e.target.value)}
+                    />
+                    <button type="button" className="boton-principal pequeno" onClick={() => guardar(t.id)}>
+                      Guardar
+                    </button>
+                    <button type="button" className="boton-secundario" onClick={() => setEditando(null)}>
+                      Cancelar
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <div className="fila-datos">
+                      <strong>{t.nombre}</strong>
+                      <span className="suave">
+                        ${Number(t.precio_por_libra)}/lb{t.activa ? "" : " · inactiva"}
+                      </span>
+                    </div>
+                    <div className="acciones-form">
+                      <button type="button" className="boton-secundario" onClick={() => editar(t)}>
+                        Editar
+                      </button>
+                      <button type="button" className="boton-secundario" onClick={() => alternarActiva(t)}>
+                        {t.activa ? "Desactivar" : "Activar"}
+                      </button>
+                      {confirmando === t.id ? (
+                        <>
+                          <button type="button" className="boton-peligro pequeno" onClick={() => borrar(t.id)}>
+                            Sí, eliminar
+                          </button>
+                          <button type="button" className="boton-secundario" onClick={() => setConfirmando(null)}>
+                            No
+                          </button>
+                        </>
+                      ) : (
+                        <button type="button" className="boton-peligro pequeno" onClick={() => setConfirmando(t.id)}>
+                          Eliminar
+                        </button>
+                      )}
+                    </div>
+                  </>
+                )}
               </li>
             ))}
           </ul>
