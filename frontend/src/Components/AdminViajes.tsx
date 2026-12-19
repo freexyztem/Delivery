@@ -43,6 +43,7 @@ interface AdminViajesProps {
   productos: Producto[];
   onEnvio: (envio: Envio) => void;
   onEnvioEliminado: (envio: Envio) => void;
+  onProductoEditado: () => void;
   onTarifa: (tarifa: Tarifa) => void;
   onTarifaEliminada: (id: number) => void;
   onViaje: (viaje: Viaje) => void;
@@ -234,6 +235,7 @@ function TarjetaViaje({
   productos,
   onEnvio,
   onEnvioEliminado,
+  onProductoEditado,
   onViaje,
   onViajeEliminado,
   onAsignaciones,
@@ -616,6 +618,7 @@ function TarjetaViaje({
                     sinCliente
                     onCambio={onEnvio}
                     onEliminado={onEnvioEliminado}
+                    onProductoEditado={onProductoEditado}
                   />
                 ))}
               </ul>

@@ -22,6 +22,7 @@ interface AdminProductosProps {
   tarifas: Tarifa[];
   onCambio: (envio: Envio) => void;
   onEliminado: (envio: Envio) => void;
+  onProductoEditado: () => void;
 
   // Tras añadir un producto hay que volver a pedir los datos.
   onCreado: () => void;
@@ -42,6 +43,7 @@ export default function AdminProductos({
   tarifas,
   onCambio,
   onEliminado,
+  onProductoEditado,
   onCreado,
 }: AdminProductosProps) {
 
@@ -159,6 +161,7 @@ export default function AdminProductos({
                 tarifas={tarifas}
                 onCambio={onCambio}
                 onEliminado={onEliminado}
+                onProductoEditado={onProductoEditado}
               />
             ))}
 

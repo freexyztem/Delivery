@@ -1619,3 +1619,47 @@ class TarifasEditarEliminarTest(DatosBase, APITestCase):
         r = self.client.delete(f"/api/tarifas/{self.envio_ana.tarifa_id}/")
         self.assertEqual(r.status_code, 409)
         self.assertIn("Desactívala", r.data["detail"])
+
+
+class EditarProductoTest(DatosBase, APITestCase):
+
+    def test_admin_edita_datos_del_producto(self):
+        self.client.force_authenticate(self.admin)
+        pid = self.envio_ana.producto_id
+        r = self.client.patch(
+            f"/api/productos/{pid}/",
+            {"nombre": "Zapatos nuevos", "rubro": "CALZADO", "cantidad_items": 3, "descripcion": "Talla 9"},
+            format="json",
+        )
+        self.assertEqual(r.status_code, 200)
+        p = Producto.objects.get(pk=pid)
+        self.assertEqual((p.nombre, p.cantidad_items, p.descripcion), ("Zapatos nuevos", 3, "Talla 9"))
+
+    def test_validaciones_y_permisos(self):
+        pid = self.envio_ana.producto_id
+        self.client.force_authenticate(self.admin)
+        self.assertEqual(self.client.patch(f"/api/productos/{pid}/", {"nombre": "  "}, format="json").status_code, 400)
+        self.assertEqual(self.client.patch(f"/api/productos/{pid}/", {"cantidad_items": 0}, format="json").status_code, 400)
+        self.client.force_authenticate(self.ana)
+        self.assertEqual(self.client.patch(f"/api/productos/{pid}/", {"nombre": "X"}, format="json").status_code, 403)
+
+    def test_cambiar_a_regular_limpia_el_precio_fijo_y_recalcula(self):
+        p = self.envio_ana.producto
+        p.rubro = "ELECTRONICO"
+        p.categoria = "ELECTRONICO"
+        p.save()
+        e = self.envio_ana
+        e.precio_fijo = Decimal("50")
+        e.peso = Decimal("2")
+        e.save()
+        from delivery.services import recalcular_envio
+        recalcular_envio(e)
+        self.client.force_authenticate(self.admin)
+        r = self.client.patch(f"/api/productos/{p.id}/", {"rubro": "ROPA"}, format="json")
+        self.assertEqual(r.status_code, 200)
+        e.refresh_from_db()
+        self.assertEqual(e.precio_fijo, Decimal("0.00"))
+        self.assertEqual(
+            e.monto_total,
+            e.peso * e.tarifa.precio_por_libra + e.costo_compra + e.fee_tarjeta + e.fee_cuenta_premium + e.extra_fee,
+        )

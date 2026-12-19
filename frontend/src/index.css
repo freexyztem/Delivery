@@ -1598,3 +1598,31 @@ form .campo-clave {
   font-size: 12px;
   cursor: pointer;
 }
+
+/* ---- Edición de los datos de un producto ---- */
+.formulario-producto {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 14px;
+}
+.formulario-producto label {
+  font-size: 13px;
+  color: #6b7280;
+  margin-top: 6px;
+}
+.formulario-producto input,
+.formulario-producto select,
+.formulario-producto textarea {
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 20px;
+  background: #fff;
+  font: inherit;
+}
+.formulario-producto textarea {
+  resize: vertical;
+}

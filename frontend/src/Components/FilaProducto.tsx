@@ -3,6 +3,7 @@ import { useState } from "react";
 import {
   ErrorDeValidacion,
   actualizarEnvio,
+  actualizarProducto,
   eliminarEnvio,
   marcarImpresos,
   type DatosEnvio,
@@ -12,7 +13,7 @@ import {
   type Usuario,
   type Viaje,
 } from "../Services/api";
-import { textoDeCategoria } from "../Services/categorias";
+import { CATEGORIAS, textoDeCategoria } from "../Services/categorias";
 import { ETAPAS } from "../Services/etapas";
 import { nombreDe } from "../Services/usuarios";
 import HojaQR from "./HojaQR";
@@ -188,6 +189,9 @@ interface FilaProductoProps {
   onEliminado: (envio: Envio) => void;
   // Oculta el nombre del cliente (cuando ya se agrupa por cliente).
   sinCliente?: boolean;
+
+  // Tras editar los datos del producto hay que volver a pedir los datos.
+  onProductoEditado?: () => void;
 }
 
 
@@ -202,6 +206,7 @@ export default function FilaProducto({
   onCambio,
   onEliminado,
   sinCliente = false,
+  onProductoEditado,
 }: FilaProductoProps) {
 
   const [error, setError] = useState("");
@@ -210,6 +215,74 @@ export default function FilaProducto({
   const [accion, setAccion] = useState<"" | "rechazar" | "eliminar">("");
   const [imprimiendo, setImprimiendo] = useState(false);
   const [motivo, setMotivo] = useState("");
+  const [editando, setEditando] = useState(false);
+  const [nombreEd, setNombreEd] = useState("");
+  const [rubroEd, setRubroEd] = useState("OTROS");
+  const [cantidadEd, setCantidadEd] = useState("1");
+  const [descripcionEd, setDescripcionEd] = useState("");
+
+
+  function abrirEdicion() {
+
+    setError("");
+    setAccion("");
+    setDesplegado(false);
+    setNombreEd(producto?.nombre ?? "");
+    setRubroEd(producto?.rubro ?? "OTROS");
+    setCantidadEd(String(producto?.cantidad_items ?? 1));
+    setDescripcionEd(producto?.descripcion ?? "");
+    setEditando(!editando);
+  }
+
+
+  async function guardarProducto() {
+
+    if (!producto) {
+      return;
+    }
+
+    setError("");
+
+    if (!nombreEd.trim()) {
+      setError("Escribe el nombre del producto.");
+      return;
+    }
+
+    const cantidad = Number(cantidadEd);
+
+    if (!Number.isInteger(cantidad) || cantidad < 1) {
+      setError("La cantidad debe ser un número entero de al menos 1.");
+      return;
+    }
+
+    setOcupado(true);
+
+    try {
+
+      await actualizarProducto(accessToken, onRefreshToken, producto.id, {
+        nombre: nombreEd.trim(),
+        rubro: rubroEd,
+        cantidad_items: cantidad,
+        descripcion: descripcionEd.trim(),
+      });
+
+      setEditando(false);
+      onProductoEditado?.();
+
+    } catch (e) {
+
+      setError(
+        e instanceof ErrorDeValidacion
+          ? Object.values(e.campos).flat().join(" ")
+          : "No se pudo guardar el producto."
+      );
+
+    } finally {
+
+      setOcupado(false);
+
+    }
+  }
 
 
   async function cambiar(datos: DatosEnvio) {
@@ -359,6 +432,12 @@ export default function FilaProducto({
 
       <div className="acciones-producto">
 
+        {producto && (
+          <button type="button" className="boton-secundario" onClick={abrirEdicion}>
+            Editar
+          </button>
+        )}
+
         {!envio.rechazado && (
           <button
             type="button"
@@ -433,6 +512,63 @@ export default function FilaProducto({
           <button type="button" className="boton-peligro" disabled={ocupado} onClick={eliminar}>
             Sí, eliminar
           </button>
+        </div>
+      )}
+
+      {editando && (
+        <div className="formulario-producto">
+          <label htmlFor={`ed-nombre-${envio.id}`}>Nombre</label>
+          <input
+            id={`ed-nombre-${envio.id}`}
+            maxLength={200}
+            value={nombreEd}
+            onChange={(e) => setNombreEd(e.target.value)}
+          />
+
+          <label htmlFor={`ed-rubro-${envio.id}`}>Categoría</label>
+          <select
+            id={`ed-rubro-${envio.id}`}
+            value={rubroEd}
+            onChange={(e) => setRubroEd(e.target.value)}
+          >
+            {CATEGORIAS.map((c) => (
+              <option key={c.valor} value={c.valor}>{c.texto}</option>
+            ))}
+          </select>
+
+          <label htmlFor={`ed-cantidad-${envio.id}`}>Cantidad de artículos</label>
+          <input
+            id={`ed-cantidad-${envio.id}`}
+            inputMode="numeric"
+            value={cantidadEd}
+            onChange={(e) => setCantidadEd(e.target.value)}
+          />
+
+          <label htmlFor={`ed-descripcion-${envio.id}`}>Descripción</label>
+          <textarea
+            id={`ed-descripcion-${envio.id}`}
+            rows={3}
+            value={descripcionEd}
+            onChange={(e) => setDescripcionEd(e.target.value)}
+          />
+
+          {rubroEd !== (producto?.rubro ?? rubroEd) &&
+            (rubroEd === "ELECTRONICO") !== (producto?.rubro === "ELECTRONICO") && (
+              <p className="ayuda">
+                Cambia la forma de cobrar: {rubroEd === "ELECTRONICO"
+                  ? "pasará a precio fijo; deberás fijarlo."
+                  : "pasará a cobrarse por peso y se quitará el precio fijo."}
+              </p>
+            )}
+
+          <div className="acciones-form">
+            <button type="button" className="boton-principal pequeno" disabled={ocupado} onClick={guardarProducto}>
+              Guardar
+            </button>
+            <button type="button" className="boton-secundario" onClick={() => setEditando(false)}>
+              Cancelar
+            </button>
+          </div>
         </div>
       )}
 

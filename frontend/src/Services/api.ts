@@ -701,6 +701,13 @@ export const actualizarEnvio = (
   datos: DatosEnvio
 ) => pedir<Envio>(`envios/${id}/`, t, r, { method: "PATCH", datos });
 
+export const actualizarProducto = (
+  t: string,
+  r: OnRefresh,
+  id: number,
+  datos: Partial<Pick<Producto, "nombre" | "rubro" | "cantidad_items" | "descripcion">>
+) => pedir<Producto>(`productos/${id}/`, t, r, { method: "PATCH", datos });
+
 export const marcarEnvio = (
   t: string,
   r: OnRefresh,

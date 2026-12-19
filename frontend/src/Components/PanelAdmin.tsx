@@ -73,6 +73,20 @@ export default function PanelAdmin({
   }, [accessToken, onRefreshToken]);
 
 
+  // Tras editar un producto cambian sus datos y, a veces, los precios.
+  const alEditarProducto = useCallback(async () => {
+
+    await recargarProductos();
+
+    try {
+      setViajes(await obtenerViajes(accessToken, onRefreshToken));
+    } catch {
+      // Los totales se corrigen al recargar.
+    }
+
+  }, [accessToken, onRefreshToken, recargarProductos]);
+
+
   const recargarMensajes = useCallback(async () => {
 
     setMensajes(await obtenerMensajes(accessToken, onRefreshToken, true));
@@ -240,6 +254,7 @@ export default function PanelAdmin({
           tarifas={tarifas}
           onCambio={alCambiarEnvio}
           onEliminado={alEliminarEnvio}
+          onProductoEditado={alEditarProducto}
           onCreado={recargarProductos}
         />
       )}
@@ -257,6 +272,7 @@ export default function PanelAdmin({
           productos={productos}
           onEnvio={alCambiarEnvio}
           onEnvioEliminado={alEliminarEnvio}
+          onProductoEditado={alEditarProducto}
           onTarifa={(t) =>
             setTarifas(
               tarifas.some((x) => x.id === t.id)

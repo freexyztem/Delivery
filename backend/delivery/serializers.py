@@ -347,10 +347,37 @@ class ProductoSerializer(serializers.ModelSerializer):
         )
         return super().create(validated_data)
 
+    def validate_cantidad_items(self, valor):
+        if valor < 1:
+            raise serializers.ValidationError("La cantidad debe ser al menos 1.")
+        return valor
+
+    def validate_nombre(self, valor):
+        valor = valor.strip()
+        if not valor:
+            raise serializers.ValidationError("Escribe el nombre del producto.")
+        return valor
+
+    @transaction.atomic
     def update(self, instance, validated_data):
+
+        cobro_anterior = instance.categoria
+
         if "rubro" in validated_data:
             validated_data["categoria"] = cobro_segun_rubro(validated_data["rubro"])
-        return super().update(instance, validated_data)
+
+        instance = super().update(instance, validated_data)
+
+        # Si cambia la forma de cobrar (peso / precio fijo), se
+        # recalculan sus envíos; el precio fijo solo vale para electrónicos.
+        if instance.categoria != cobro_anterior:
+            for envio in instance.envios.all():
+                if instance.categoria == Producto.Categoria.REGULAR:
+                    envio.precio_fijo = Decimal("0.00")
+                    envio.save(update_fields=["precio_fijo", "actualizado_en"])
+                recalcular_envio(envio)
+
+        return instance
 
 
 # ============================================================
