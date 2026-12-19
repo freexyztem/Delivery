@@ -1626,3 +1626,53 @@ form .campo-clave {
 .formulario-producto textarea {
   resize: vertical;
 }
+
+/* ---- Acciones del producto como iconos con nombre al pasar el mouse ---- */
+.boton-icono {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #111;
+  border-radius: 50%;
+  background: transparent;
+  color: #111;
+  cursor: pointer;
+}
+.boton-icono.peligro {
+  border-color: #b3261e;
+  color: #b3261e;
+}
+.boton-icono.activo {
+  background: #22c55e;
+  border-color: #22c55e;
+  color: #fff;
+}
+.boton-icono:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.boton-icono::after {
+  content: attr(data-tip);
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: #111;
+  color: #fff;
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.12s;
+  z-index: 20;
+}
+.boton-icono:hover::after,
+.boton-icono:focus-visible::after {
+  opacity: 1;
+}

@@ -18,6 +18,7 @@ import { ETAPAS } from "../Services/etapas";
 import { nombreDe } from "../Services/usuarios";
 import HojaQR from "./HojaQR";
 import Dinero from "./Dinero";
+import IconoAccion from "./IconoAccion";
 import IconoCategoria from "./IconoCategoria";
 
 
@@ -433,50 +434,42 @@ export default function FilaProducto({
       <div className="acciones-producto">
 
         {producto && (
-          <button type="button" className="boton-secundario" onClick={abrirEdicion}>
-            Editar
-          </button>
+          <IconoAccion tipo="editar" texto="Editar" onClick={abrirEdicion} />
         )}
 
         {!envio.rechazado && (
-          <button
-            type="button"
-            className="boton-secundario"
+          <IconoAccion
+            tipo="rechazar"
+            texto="Rechazar"
             onClick={() => {
               setAccion(accion === "rechazar" ? "" : "rechazar");
               setDesplegado(false);
             }}
-          >
-            Rechazar
-          </button>
+          />
         )}
 
-        <button
-          type="button"
-          className="boton-secundario"
+        <IconoAccion
+          tipo={envio.activo ? "desactivar" : "activar"}
+          texto={envio.activo ? "Desactivar" : "Activar"}
           disabled={ocupado}
           onClick={() => cambiar({ activo: !envio.activo })}
-        >
-          {envio.activo ? "Desactivar" : "Activar"}
-        </button>
+        />
 
         {envio.activo && !envio.rechazado && (
-          <button
-            type="button"
-            className={envio.qr_impreso ? "boton-secundario impreso" : "boton-secundario"}
+          <IconoAccion
+            tipo="qr"
+            texto={envio.qr_impreso ? "QR impreso (volver a imprimir)" : "Imprimir QR"}
+            activo={envio.qr_impreso}
             onClick={() => setImprimiendo(true)}
-          >
-            {envio.qr_impreso ? "QR impreso ✓" : "Imprimir QR"}
-          </button>
+          />
         )}
 
-        <button
-          type="button"
-          className="boton-peligro"
+        <IconoAccion
+          tipo="eliminar"
+          texto="Eliminar"
+          peligro
           onClick={() => setAccion(accion === "eliminar" ? "" : "eliminar")}
-        >
-          Eliminar
-        </button>
+        />
 
       </div>
 
