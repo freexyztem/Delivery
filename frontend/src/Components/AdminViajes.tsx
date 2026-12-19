@@ -629,6 +629,10 @@ function TarjetaViaje({
         </div>
       )}
 
+      <div className="viaje-columnas">
+
+      <section>
+
       <h4>Staff</h4>
 
       {delViaje.length === 0 && <p className="suave">Sin staff asignado.</p>}
@@ -677,6 +681,10 @@ function TarjetaViaje({
         </div>
       )}
 
+      </section>
+
+      <section>
+
       <h4>Gastos del viaje</h4>
 
       {susGastos.length === 0 && <p className="suave">Sin gastos registrados.</p>}
@@ -712,6 +720,10 @@ function TarjetaViaje({
         <button type="button" className="boton-principal pequeno" onClick={anadirGasto}>
           Añadir gasto
         </button>
+      </div>
+
+      </section>
+
       </div>
 
       <div className="zona-peligro">

@@ -1676,3 +1676,194 @@ form .campo-clave {
 .boton-icono:focus-visible::after {
   opacity: 1;
 }
+
+
+/* ==========================================================
+   ESCRITORIO — solo el panel del administrador.
+   En pantallas menores de 1024 px se mantiene el diseño móvil.
+   ========================================================== */
+@media (min-width: 1024px) {
+
+  #root:has(.panel-admin) {
+    max-width: 1360px;
+    padding: 28px 48px 72px;
+  }
+
+  #root:has(.panel-admin) .panel-admin {
+    display: block;
+  }
+
+  /* Título y pestañas en una misma fila */
+  .panel-admin {
+    position: relative;
+  }
+  .panel-admin .titulo-viajes {
+    margin: 28px 0 8px;
+    font-size: 34px;
+  }
+  .panel-admin .pestanas.pestanas-iconos {
+    width: max-content;
+    max-width: 100%;
+    margin: 0 0 24px;
+    gap: 12px;
+    padding: 14px 16px;
+  }
+  .panel-admin .pestana.pestana-icono {
+    width: 56px;
+    height: 56px;
+  }
+  .panel-admin .pestana.pestana-icono.activa {
+    width: 120px;
+  }
+
+  /* Filtros en una sola línea */
+  .panel-admin .filtros {
+    flex-wrap: wrap;
+    margin-bottom: 20px;
+  }
+
+  /* Productos: cada viaje en una tarjeta ancha con rejilla de productos */
+  .admin-productos > .tarjeta-admin {
+    padding: 24px 28px;
+    margin-bottom: 24px;
+  }
+  .admin-productos > .tarjeta-admin > ul,
+  .clientes-viaje ul,
+  .cliente-viaje > ul {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px 24px;
+    padding: 0;
+    margin: 12px 0 0;
+    list-style: none;
+  }
+  .admin-productos .fila-producto,
+  .cliente-viaje .fila-producto {
+    background: #fff;
+    border-radius: 20px;
+    padding: 16px 18px;
+    border-bottom: 0;
+    height: 100%;
+  }
+  .admin-productos .fila-producto.qr-impreso,
+  .cliente-viaje .fila-producto.qr-impreso {
+    background: rgba(34, 197, 94, 0.14);
+  }
+
+  /* Viajes: lista y detalle con más aire */
+  .panel-admin .tarjeta-admin {
+    border-radius: 28px;
+  }
+  .clientes-viaje {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 28px;
+  }
+  .editar-viaje,
+  .resumen-viaje {
+    max-width: 880px;
+  }
+
+  /* Usuarios: tarjetas en rejilla */
+  .admin-usuarios > .tarjeta-admin:not(.conectados):not(.aviso-creado) > ul,
+  .admin-usuarios > ul {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 24px;
+    padding: 0;
+    list-style: none;
+  }
+  .admin-usuarios .conectados {
+    max-width: 560px;
+  }
+
+  /* Mensajes: redactar a la izquierda, enviados a la derecha */
+  .admin-mensajes {
+    display: grid;
+    grid-template-columns: minmax(380px, 520px) minmax(0, 1fr);
+    gap: 24px;
+    align-items: start;
+  }
+
+  /* Cambios: dos columnas */
+  .admin-cambios {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px 24px;
+    align-items: start;
+  }
+  .admin-cambios > .campo,
+  .admin-cambios > .error,
+  .admin-cambios > .vacio,
+  .admin-cambios > p {
+    grid-column: 1 / -1;
+  }
+
+  .admin-productos .fila-producto .fila-datos,
+  .cliente-viaje .fila-producto .fila-datos {
+    flex: 1;
+    align-items: flex-start;
+    text-align: left;
+  }
+  .resumen-viaje {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 10px;
+    max-width: none;
+  }
+  .viaje-columnas {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 40px;
+    align-items: start;
+  }
+  .viaje-columnas input {
+    min-width: 0;
+  }
+  .asignar.tarifa-nueva {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+  }
+  .asignar.tarifa-nueva input {
+    width: 220px;
+    margin: 0;
+  }
+  .asignar.tarifa-nueva button[type="submit"] {
+    width: auto;
+    padding: 10px 22px;
+  }
+  .admin-cambios > .campo {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .admin-cambios > .campo select {
+    padding: 8px 14px;
+    border: 0;
+    border-radius: 20px;
+    background: #fff;
+    font: inherit;
+  }
+
+  /* Ventanas emergentes un poco más amplias */
+  .ventana-mensajes {
+    max-width: 520px;
+  }
+}
+
+@media (min-width: 1500px) {
+  .admin-productos > .tarjeta-admin > ul,
+  .clientes-viaje ul,
+  .cliente-viaje > ul {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .admin-usuarios > .tarjeta-admin:not(.conectados):not(.aviso-creado) > ul,
+  .admin-usuarios > ul {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .admin-cambios {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
