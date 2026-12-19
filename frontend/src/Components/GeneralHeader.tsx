@@ -62,10 +62,6 @@ export default function GeneralHeader({
 
       {perfil && (
         <>
-          {/* Espacios del diseño, todavía sin función. */}
-          <span className="encabezado-circulo" aria-hidden="true" />
-          <span className="encabezado-circulo" aria-hidden="true" />
-
           <div className="avatar-contenedor" ref={contenedor}>
 
             <button

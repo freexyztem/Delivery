@@ -60,12 +60,6 @@ footer {
   font-size: 20px;
   border-radius: 999px;
 }
-.encabezado-circulo {
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  background: #fff;
-}
 .avatar-contenedor {
   margin-left: auto;
   position: relative;
@@ -351,7 +345,6 @@ form button:disabled:hover{
 .encabezado {
   justify-content: space-between;
 }
-.encabezado-circulo,
 .avatar {
   width: 48px;
   height: 48px;
